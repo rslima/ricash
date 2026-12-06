@@ -42,24 +42,11 @@ export default defineConfig({
           },
         ],
       },
+      // App shell only. API responses are never cached: Workbox keys caches
+      // by URL, not by the Authorization header, so cached financial data
+      // would outlive sign-out and could be served to the next user.
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-        runtimeCaching: [
-          {
-            urlPattern: /^https?:\/\/.*\/api\/v1\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'api-cache',
-              expiration: {
-                maxEntries: 100,
-                maxAgeSeconds: 60 * 5,
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
-        ],
       },
     }),
   ],
@@ -72,6 +59,9 @@ export default defineConfig({
     globals: true,
     clearMocks: true,
     environment: 'jsdom',
+    // Runs the suite in a non-UTC zone so code that confuses the UTC date
+    // with the local one fails here, not in the user's evening.
+    globalSetup: ['./src/test/global-setup.ts'],
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     coverage: {
