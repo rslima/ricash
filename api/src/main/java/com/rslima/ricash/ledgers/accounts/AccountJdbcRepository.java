@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.accounts;
 
+import com.rslima.ricash.sql.SqlFiles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -18,30 +19,36 @@ import java.util.Optional;
 @RequiredArgsConstructor
 @Slf4j
 public class AccountJdbcRepository implements AccountRepository {
+    private static final String LIST_LEDGER_ACCOUNTS = SqlFiles.load("accounts/list-ledger-accounts.sql");
+    private static final String COUNT_LEDGER_ACCOUNTS = SqlFiles.load("accounts/count-ledger-accounts.sql");
+    private static final String FIND_BY_ID = SqlFiles.load("accounts/find-by-id.sql");
+    private static final String FIND_REFS_BY_IDS = SqlFiles.load("accounts/find-refs-by-ids.sql");
+    private static final String CREATE = SqlFiles.load("accounts/create.sql");
+    private static final String UPDATE = SqlFiles.load("accounts/update.sql");
+    private static final String EXISTS_BY_SLUG = SqlFiles.load("accounts/exists-by-slug.sql");
+    private static final String FIND_CHILD_ACCOUNT_IDS = SqlFiles.load("accounts/find-child-account-ids.sql");
+    private static final String HAS_TRANSACTIONS = SqlFiles.load("accounts/has-transactions.sql");
+    private static final String DELETE = SqlFiles.load("accounts/delete.sql");
+    private static final String GET_BALANCE_SUMMARY = SqlFiles.load("accounts/get-balance-summary.sql");
+
     private final JdbcClient jdbcClient;
 
     @Override
     public Page<Account> listLedgerAccounts(String ledgerId, Pageable pageRequest) {
-        final var dbAccounts = jdbcClient.sql(AccountTreeSql.SELECT_LEDGER_ACCOUNTS_WITH_BALANCE + """
-                        ORDER BY a.name
-                        OFFSET :offset
-                        LIMIT :limit
-                        """)
+        final var dbAccounts = jdbcClient.sql(LIST_LEDGER_ACCOUNTS)
                 .param("ledgerId", ledgerId)
                 .param("offset", pageRequest.getOffset())
                 .param("limit", pageRequest.getPageSize())
-                .query(AccountTreeSql.DBAccount.class)
+                .query(DBAccount.class)
                 .list();
 
-        final var total = jdbcClient.sql("""
-                        SELECT COUNT(*) FROM accounts WHERE ledger_id = :ledgerId
-                        """)
+        final var total = jdbcClient.sql(COUNT_LEDGER_ACCOUNTS)
                 .param("ledgerId", ledgerId)
                 .query(Long.class)
                 .single();
 
         List<Account> accounts = dbAccounts.stream()
-                .map(AccountTreeSql.DBAccount::toAccount)
+                .map(DBAccount::toAccount)
                 .toList();
 
         return new PageImpl<>(accounts, pageRequest, total);
@@ -49,51 +56,12 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public Optional<Account> findById(String ledgerId, String accountId) {
-        return jdbcClient.sql("""
-                        WITH RECURSIVE account_tree AS (
-                            -- Base case: the account itself
-                            SELECT id
-                            FROM accounts
-                            WHERE ledger_id = :ledgerId AND id = :accountId
-
-                            UNION
-
-                            -- Recursive case: find all descendants
-                            SELECT a.id
-                            FROM accounts a
-                            INNER JOIN account_tree at ON a.parent_account_id = at.id
-                            WHERE a.ledger_id = :ledgerId
-                        )
-                        SELECT
-                            a.id,
-                            a.ledger_id,
-                            a.parent_account_id,
-                            a.slug,
-                            a.name,
-                            a.description,
-                            a.currency,
-                            a.type,
-                            a.status,
-                        """
-                        + AccountTreeSql.BALANCE_COLUMN
-                        + """
-                            a.created_at
-                        FROM
-                            accounts a
-                        LEFT JOIN
-                            account_tree at ON true
-                        LEFT JOIN
-                            account_balance_summary bs ON bs.account_id = at.id AND bs.currency = a.currency
-                        WHERE
-                            a.ledger_id = :ledgerId AND
-                            a.id = :accountId
-                        """
-                        + AccountTreeSql.ACCOUNT_GROUP_BY)
+        return jdbcClient.sql(FIND_BY_ID)
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
-                .query(AccountTreeSql.DBAccount.class)
+                .query(DBAccount.class)
                 .optional()
-                .map(AccountTreeSql.DBAccount::toAccount);
+                .map(DBAccount::toAccount);
     }
 
     @Override
@@ -101,10 +69,7 @@ public class AccountJdbcRepository implements AccountRepository {
         if (accountIds.isEmpty()) {
             return List.of();
         }
-        return jdbcClient.sql("""
-                        SELECT id, name, currency FROM accounts
-                        WHERE ledger_id = :ledgerId AND id IN (:accountIds)
-                        """)
+        return jdbcClient.sql(FIND_REFS_BY_IDS)
                 .param("ledgerId", ledgerId)
                 .param("accountIds", List.copyOf(accountIds))
                 .query(AccountRef.class)
@@ -113,10 +78,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public Account create(String ledgerId, Account account) {
-        jdbcClient.sql("""
-                        INSERT INTO accounts (id, ledger_id, parent_account_id, slug, name, description, currency, type, status, created_at)
-                        VALUES (:id, :ledgerId, :parentAccountId, :slug, :name, :description, :currency, :type, :status, :createdAt)
-                        """)
+        jdbcClient.sql(CREATE)
                 .param("id", account.id())
                 .param("ledgerId", ledgerId)
                 .param("parentAccountId", account.parentAccountId())
@@ -134,10 +96,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public Account update(String ledgerId, String accountId, String name, String description, AccountType type, String currency, String parentAccountId) {
-        jdbcClient.sql("""
-                        UPDATE accounts SET name = :name, description = :description, type = :type, currency = :currency, parent_account_id = :parentAccountId
-                        WHERE ledger_id = :ledgerId AND id = :accountId
-                        """)
+        jdbcClient.sql(UPDATE)
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .param("name", name)
@@ -152,9 +111,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public boolean existsBySlug(String ledgerId, String slug) {
-        return jdbcClient.sql("""
-                        SELECT COUNT(*) FROM accounts WHERE ledger_id = :ledgerId AND slug = :slug
-                        """)
+        return jdbcClient.sql(EXISTS_BY_SLUG)
                 .param("ledgerId", ledgerId)
                 .param("slug", slug)
                 .query(Long.class)
@@ -163,9 +120,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public List<String> findChildAccountIds(String ledgerId, String accountId) {
-        return jdbcClient.sql("""
-                        SELECT id FROM accounts WHERE ledger_id = :ledgerId AND parent_account_id = :accountId
-                        """)
+        return jdbcClient.sql(FIND_CHILD_ACCOUNT_IDS)
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .query(String.class)
@@ -174,9 +129,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public boolean hasTransactions(String accountId) {
-        return jdbcClient.sql("""
-                        SELECT COUNT(*) FROM transaction_entries WHERE account_id = :accountId
-                        """)
+        return jdbcClient.sql(HAS_TRANSACTIONS)
                 .param("accountId", accountId)
                 .query(Long.class)
                 .single() > 0;
@@ -184,9 +137,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public void delete(String ledgerId, String accountId) {
-        jdbcClient.sql("""
-                        DELETE FROM accounts WHERE ledger_id = :ledgerId AND id = :accountId
-                        """)
+        jdbcClient.sql(DELETE)
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .update();
@@ -197,23 +148,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public BalanceSummary getBalanceSummary(String ledgerId) {
-        var entries = jdbcClient.sql("""
-                        SELECT
-                            a.currency,
-                            COALESCE(
-                                SUM(bs.debit_total) - SUM(bs.credit_total),
-                                0
-                            ) AS net_balance
-                        FROM accounts a
-                        LEFT JOIN account_balance_summary bs ON bs.account_id = a.id AND bs.currency = a.currency
-                        WHERE a.ledger_id = :ledgerId
-                          AND a.type IN ('ASSET', 'LIABILITY')
-                          AND NOT EXISTS (
-                              SELECT 1 FROM accounts c
-                              WHERE c.parent_account_id = a.id AND c.ledger_id = :ledgerId
-                          )
-                        GROUP BY a.currency
-                        """)
+        var entries = jdbcClient.sql(GET_BALANCE_SUMMARY)
                 .param("ledgerId", ledgerId)
                 .query(DBBalanceEntry.class)
                 .list();

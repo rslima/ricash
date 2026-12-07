@@ -250,11 +250,12 @@ class EnvelopeServiceBeanTest {
     @Test
     void allocate_upsertsAllocation() {
         var request = new AllocateEnvelopeRequest(2026, 3, new BigDecimal("500.00"), "March budget");
-        var allocation = new EnvelopeAllocation("alloc-id", ENVELOPE_ID, 2026, 3, new BigDecimal("500.00"), "March budget", Instant.now(), Instant.now());
+        var allocation = new EnvelopeAllocation("alloc-id", ENVELOPE_ID, 2026, 3, new BigDecimal("500.00"), "March budget", FIXED_NOW, FIXED_NOW);
 
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
         when(envelopeRepository.findById(LEDGER_ID, ENVELOPE_ID)).thenReturn(Optional.of(createTestEnvelope()));
-        when(allocationRepository.upsert(ENVELOPE_ID, 2026, 3, new BigDecimal("500.00"), "March budget"))
+        // Stubbed on the fixed clock's instant: the timestamp must come from the injected Clock.
+        when(allocationRepository.upsert(ENVELOPE_ID, 2026, 3, new BigDecimal("500.00"), "March budget", FIXED_NOW))
                 .thenReturn(allocation);
 
         var result = envelopeService.allocate(USER_ID, LEDGER_SLUG, ENVELOPE_ID, request);

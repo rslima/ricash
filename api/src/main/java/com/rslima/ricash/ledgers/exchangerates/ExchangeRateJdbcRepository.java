@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.exchangerates;
 
+import com.rslima.ricash.sql.SqlFiles;
 import com.github.f4b6a3.uuid.UuidCreator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,21 +31,20 @@ public class ExchangeRateJdbcRepository implements ExchangeRateRepository {
         rs.getTimestamp("created_at").toInstant()
     );
 
+    private static final String FIND_RATE = SqlFiles.load("exchange-rates/find-rate.sql");
+    private static final String SAVE = SqlFiles.load("exchange-rates/save.sql");
+    private static final String COUNT_ALL = SqlFiles.load("exchange-rates/count-all.sql");
+    private static final String FIND_ALL = SqlFiles.load("exchange-rates/find-all.sql");
+    private static final String DELETE_BY_ID = SqlFiles.load("exchange-rates/delete-by-id.sql");
+    private static final String FIND_DISTINCT_EXTERNAL_PAIRS = SqlFiles.load("exchange-rates/find-distinct-external-pairs.sql");
+
     private final JdbcClient jdbcClient;
 
     @Override
     public Optional<ExchangeRate> findRate(String fromCurrency, String toCurrency, LocalDate date) {
         log.debug("Finding exchange rate from {} to {} for date {}", fromCurrency, toCurrency, date);
 
-        return jdbcClient.sql("""
-                SELECT id, from_currency, to_currency, rate, effective_date, source, created_at
-                FROM exchange_rates
-                WHERE from_currency = :fromCurrency
-                  AND to_currency = :toCurrency
-                  AND effective_date <= :date
-                ORDER BY effective_date DESC
-                LIMIT 1
-                """)
+        return jdbcClient.sql(FIND_RATE)
             .param("fromCurrency", fromCurrency)
             .param("toCurrency", toCurrency)
             .param("date", Date.valueOf(date))
@@ -60,12 +60,7 @@ public class ExchangeRateJdbcRepository implements ExchangeRateRepository {
         final var id = exchangeRate.id() != null ? exchangeRate.id() : UuidCreator.getTimeOrderedEpoch().toString();
         final var createdAt = exchangeRate.createdAt() != null ? exchangeRate.createdAt() : Instant.now();
 
-        jdbcClient.sql("""
-                INSERT INTO exchange_rates (id, from_currency, to_currency, rate, effective_date, source, created_at)
-                VALUES (:id, :fromCurrency, :toCurrency, :rate, :effectiveDate, :source, :createdAt)
-                ON CONFLICT (from_currency, to_currency, effective_date)
-                DO UPDATE SET rate = EXCLUDED.rate, source = EXCLUDED.source
-                """)
+        jdbcClient.sql(SAVE)
             .param("id", id)
             .param("fromCurrency", exchangeRate.fromCurrency())
             .param("toCurrency", exchangeRate.toCurrency())
@@ -91,17 +86,12 @@ public class ExchangeRateJdbcRepository implements ExchangeRateRepository {
         log.debug("Finding all exchange rates with pagination: page={}, size={}", pageable.getPageNumber(), pageable.getPageSize());
 
         // Count total
-        Long total = jdbcClient.sql("SELECT COUNT(*) FROM exchange_rates")
+        Long total = jdbcClient.sql(COUNT_ALL)
             .query(Long.class)
             .single();
 
         // Query with pagination
-        List<ExchangeRate> rates = jdbcClient.sql("""
-                SELECT id, from_currency, to_currency, rate, effective_date, source, created_at
-                FROM exchange_rates
-                ORDER BY effective_date DESC, from_currency, to_currency
-                LIMIT :limit OFFSET :offset
-                """)
+        List<ExchangeRate> rates = jdbcClient.sql(FIND_ALL)
             .param("limit", pageable.getPageSize())
             .param("offset", pageable.getOffset())
             .query(ROW_MAPPER)
@@ -113,19 +103,14 @@ public class ExchangeRateJdbcRepository implements ExchangeRateRepository {
     @Override
     public void deleteById(String id) {
         log.debug("Deleting exchange rate with id {}", id);
-        jdbcClient.sql("DELETE FROM exchange_rates WHERE id = :id")
+        jdbcClient.sql(DELETE_BY_ID)
             .param("id", id)
             .update();
     }
 
     @Override
     public List<CurrencyPair> findDistinctExternalPairs() {
-        return jdbcClient.sql("""
-                SELECT DISTINCT from_currency, to_currency
-                FROM exchange_rates
-                WHERE source = 'EXTERNAL_API'
-                ORDER BY from_currency, to_currency
-                """)
+        return jdbcClient.sql(FIND_DISTINCT_EXTERNAL_PAIRS)
             .query((rs, rowNum) -> new CurrencyPair(
                 rs.getString("from_currency"),
                 rs.getString("to_currency")))

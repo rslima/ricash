@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.envelopes;
 
+import com.rslima.ricash.sql.SqlFiles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -18,6 +19,17 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 public class EnvelopeJdbcRepository implements EnvelopeRepository {
+    private static final String LIST_LEDGER_ENVELOPES = SqlFiles.load("envelopes/list-ledger-envelopes.sql");
+    private static final String COUNT_LEDGER_ENVELOPES = SqlFiles.load("envelopes/count-ledger-envelopes.sql");
+    private static final String FIND_ALL_BY_LEDGER = SqlFiles.load("envelopes/find-all-by-ledger.sql");
+    private static final String FIND_BY_ID = SqlFiles.load("envelopes/find-by-id.sql");
+    private static final String FIND_IDS_IN = SqlFiles.load("envelopes/find-ids-in.sql");
+    private static final String CREATE = SqlFiles.load("envelopes/create.sql");
+    private static final String UPDATE = SqlFiles.load("envelopes/update.sql");
+    private static final String FIND_CHILD_ENVELOPE_IDS = SqlFiles.load("envelopes/find-child-envelope-ids.sql");
+    private static final String HAS_TRANSACTION_ENTRIES = SqlFiles.load("envelopes/has-transaction-entries.sql");
+    private static final String DELETE = SqlFiles.load("envelopes/delete.sql");
+
     private final JdbcClient jdbcClient;
 
     record DBEnvelope(String id, String ledgerId, String parentEnvelopeId, String name, String description,
@@ -26,34 +38,14 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public Page<Envelope> listLedgerEnvelopes(String ledgerId, Pageable pageRequest) {
-        final var dbEnvelopes = jdbcClient.sql("""
-                        SELECT
-                            e.id,
-                            e.ledger_id,
-                            e.parent_envelope_id,
-                            e.name,
-                            e.description,
-                            e.currency,
-                            e.type,
-                            e.status,
-                            e.created_at
-                        FROM
-                            envelopes e
-                        WHERE
-                            e.ledger_id = :ledgerId
-                        ORDER BY e.type, e.name
-                        OFFSET :offset
-                        LIMIT :limit
-                        """)
+        final var dbEnvelopes = jdbcClient.sql(LIST_LEDGER_ENVELOPES)
                 .param("ledgerId", ledgerId)
                 .param("offset", pageRequest.getOffset())
                 .param("limit", pageRequest.getPageSize())
                 .query(DBEnvelope.class)
                 .list();
 
-        final var total = jdbcClient.sql("""
-                        SELECT COUNT(*) FROM envelopes WHERE ledger_id = :ledgerId
-                        """)
+        final var total = jdbcClient.sql(COUNT_LEDGER_ENVELOPES)
                 .param("ledgerId", ledgerId)
                 .query(Long.class)
                 .single();
@@ -67,23 +59,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public List<Envelope> findAllByLedger(String ledgerId) {
-        return jdbcClient.sql("""
-                        SELECT
-                            e.id,
-                            e.ledger_id,
-                            e.parent_envelope_id,
-                            e.name,
-                            e.description,
-                            e.currency,
-                            e.type,
-                            e.status,
-                            e.created_at
-                        FROM
-                            envelopes e
-                        WHERE
-                            e.ledger_id = :ledgerId
-                        ORDER BY e.type, e.name
-                        """)
+        return jdbcClient.sql(FIND_ALL_BY_LEDGER)
                 .param("ledgerId", ledgerId)
                 .query(DBEnvelope.class)
                 .list()
@@ -94,23 +70,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public Optional<Envelope> findById(String ledgerId, String envelopeId) {
-        return jdbcClient.sql("""
-                        SELECT
-                            e.id,
-                            e.ledger_id,
-                            e.parent_envelope_id,
-                            e.name,
-                            e.description,
-                            e.currency,
-                            e.type,
-                            e.status,
-                            e.created_at
-                        FROM
-                            envelopes e
-                        WHERE
-                            e.ledger_id = :ledgerId AND
-                            e.id = :envelopeId
-                        """)
+        return jdbcClient.sql(FIND_BY_ID)
                 .param("ledgerId", ledgerId)
                 .param("envelopeId", envelopeId)
                 .query(DBEnvelope.class)
@@ -123,10 +83,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
         if (envelopeIds.isEmpty()) {
             return Set.of();
         }
-        return Set.copyOf(jdbcClient.sql("""
-                        SELECT id FROM envelopes
-                        WHERE ledger_id = :ledgerId AND id IN (:envelopeIds)
-                        """)
+        return Set.copyOf(jdbcClient.sql(FIND_IDS_IN)
                 .param("ledgerId", ledgerId)
                 .param("envelopeIds", List.copyOf(envelopeIds))
                 .query(String.class)
@@ -135,10 +92,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public Envelope create(String ledgerId, Envelope envelope) {
-        jdbcClient.sql("""
-                        INSERT INTO envelopes (id, ledger_id, parent_envelope_id, name, description, currency, type, status, created_at)
-                        VALUES (:id, :ledgerId, :parentEnvelopeId, :name, :description, :currency, :type, :status, :createdAt)
-                        """)
+        jdbcClient.sql(CREATE)
                 .param("id", envelope.id())
                 .param("ledgerId", ledgerId)
                 .param("parentEnvelopeId", envelope.parentEnvelopeId())
@@ -155,10 +109,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public Envelope update(String ledgerId, String envelopeId, String name, String description, EnvelopeType type, String currency, EnvelopeStatus status, String parentEnvelopeId) {
-        jdbcClient.sql("""
-                        UPDATE envelopes SET name = :name, description = :description, type = :type, currency = :currency, status = :status, parent_envelope_id = :parentEnvelopeId
-                        WHERE ledger_id = :ledgerId AND id = :envelopeId
-                        """)
+        jdbcClient.sql(UPDATE)
                 .param("ledgerId", ledgerId)
                 .param("envelopeId", envelopeId)
                 .param("name", name)
@@ -174,9 +125,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public List<String> findChildEnvelopeIds(String ledgerId, String envelopeId) {
-        return jdbcClient.sql("""
-                        SELECT id FROM envelopes WHERE ledger_id = :ledgerId AND parent_envelope_id = :envelopeId
-                        """)
+        return jdbcClient.sql(FIND_CHILD_ENVELOPE_IDS)
                 .param("ledgerId", ledgerId)
                 .param("envelopeId", envelopeId)
                 .query(String.class)
@@ -185,9 +134,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public boolean hasTransactionEntries(String envelopeId) {
-        return jdbcClient.sql("""
-                        SELECT COUNT(*) FROM transaction_entries WHERE envelope_id = :envelopeId
-                        """)
+        return jdbcClient.sql(HAS_TRANSACTION_ENTRIES)
                 .param("envelopeId", envelopeId)
                 .query(Long.class)
                 .single() > 0;
@@ -195,9 +142,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public void delete(String ledgerId, String envelopeId) {
-        jdbcClient.sql("""
-                        DELETE FROM envelopes WHERE ledger_id = :ledgerId AND id = :envelopeId
-                        """)
+        jdbcClient.sql(DELETE)
                 .param("ledgerId", ledgerId)
                 .param("envelopeId", envelopeId)
                 .update();

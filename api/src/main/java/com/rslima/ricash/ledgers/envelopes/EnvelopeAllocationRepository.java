@@ -1,6 +1,7 @@
 package com.rslima.ricash.ledgers.envelopes;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,7 +20,15 @@ public interface EnvelopeAllocationRepository {
 
     Optional<EnvelopeAllocation> findByEnvelopeIdAndPeriod(String envelopeId, int year, int month);
 
-    EnvelopeAllocation upsert(String envelopeId, int year, int month, BigDecimal allocatedAmount, String notes);
+    /**
+     * Creates or replaces the envelope's allocation for the period in one
+     * atomic statement, so concurrent calls for the same period never fail on
+     * its unique key. {@code now} becomes {@code updated_at}, and
+     * {@code created_at} too when the allocation is new; callers take it from
+     * the injected {@code Clock}.
+     */
+    EnvelopeAllocation upsert(String envelopeId, int year, int month, BigDecimal allocatedAmount, String notes,
+                              Instant now);
 
     void deleteByEnvelopeId(String envelopeId);
 

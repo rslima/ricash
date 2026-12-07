@@ -1,6 +1,7 @@
 package com.rslima.ricash.ledgers.transactions;
 
 import com.rslima.ricash.ledgers.MonetaryAmount;
+import com.rslima.ricash.sql.SqlFiles;
 
 import com.github.f4b6a3.uuid.UuidCreator;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,33 @@ import static java.util.stream.Collectors.toMap;
 @RequiredArgsConstructor
 @Slf4j
 public class TransactionJdbcRepository implements TransactionRepository {
+    private static final String LIST_LEDGER_TRANSACTIONS = SqlFiles.load("transactions/list-ledger-transactions.sql");
+    private static final String COUNT_LEDGER_TRANSACTIONS = SqlFiles.load("transactions/count-ledger-transactions.sql");
+    private static final String SEARCH_BY_DESCRIPTION = SqlFiles.load("transactions/search-by-description.sql");
+    private static final String COUNT_BY_DESCRIPTION = SqlFiles.load("transactions/count-by-description.sql");
+    private static final String LIST_ACCOUNT_TRANSACTIONS = SqlFiles.load("transactions/list-account-transactions.sql");
+    private static final String COUNT_ACCOUNT_TRANSACTIONS = SqlFiles.load("transactions/count-account-transactions.sql");
+    private static final String LIST_CATEGORY_TRANSACTIONS = SqlFiles.load("transactions/list-category-transactions.sql");
+    private static final String COUNT_CATEGORY_TRANSACTIONS = SqlFiles.load("transactions/count-category-transactions.sql");
+    private static final String FIND_CATEGORY_ROOT_ACCOUNT = SqlFiles.load("transactions/find-category-root-account.sql");
+    private static final String LIST_CATEGORY_TRANSACTION_AMOUNTS = SqlFiles.load("transactions/list-category-transaction-amounts.sql");
+    private static final String FIND_BY_ID = SqlFiles.load("transactions/find-by-id.sql");
+    private static final String CREATE = SqlFiles.load("transactions/create.sql");
+    private static final String UPDATE = SqlFiles.load("transactions/update.sql");
+    private static final String INSERT_ENTRY = SqlFiles.load("transactions/insert-entry.sql");
+    private static final String DELETE = SqlFiles.load("transactions/delete.sql");
+    private static final String DELETE_ENTRIES = SqlFiles.load("transactions/delete-entries.sql");
+    private static final String LIST_ENTRIES_FOR_EXPORT = SqlFiles.load("transactions/list-entries-for-export.sql");
+    private static final String GET_ACCOUNT_BALANCES_AS_OF = SqlFiles.load("transactions/get-account-balances-as-of.sql");
+    private static final String FIND_DISTINCT_DESCRIPTIONS = SqlFiles.load("transactions/find-distinct-descriptions.sql");
+    private static final String FIND_TRANSACTION_TEMPLATES = SqlFiles.load("transactions/find-transaction-templates.sql");
+    private static final String GET_MONTHLY_REPORT = SqlFiles.load("transactions/get-monthly-report.sql");
+    private static final String GET_MONTHLY_EXPENSE_BREAKDOWN = SqlFiles.load("transactions/get-monthly-expense-breakdown.sql");
+    private static final String GET_MONTHLY_INCOME_BREAKDOWN = SqlFiles.load("transactions/get-monthly-income-breakdown.sql");
+
+    /** Comment in the export and balance queries where the optional predicates are spliced in. */
+    private static final String OPTIONAL_FILTERS = "/* optional filters */";
+
     private final JdbcClient jdbcClient;
 
     record DBTransaction(String id, String ledgerId, LocalDate date, String description, Instant createdAt) {}
@@ -44,51 +72,16 @@ public class TransactionJdbcRepository implements TransactionRepository {
                                    String instrumentId, BigDecimal quantity, String instrumentSymbol,
                                    String envelopeId) {}
 
-    /** Projection matching {@link DBTransactionWithEntry}; expects transactions {@code t}, entries {@code te}, accounts {@code a} and instruments {@code i}. */
-    private static final String SELECT_TRANSACTION_WITH_ENTRIES = """
-            SELECT
-                t.id AS transaction_id,
-                t.date,
-                t.description,
-                t.created_at,
-                te.id AS entry_id,
-                te.account_id,
-                a.name AS account_name,
-                te.amount,
-                te.type,
-                te.currency,
-                te.to_amount,
-                te.to_currency,
-                te.instrument_id,
-                te.quantity,
-                i.symbol AS instrument_symbol,
-                te.envelope_id
-            """;
-
-    /** Joins providing the {@code te}, {@code a} and {@code i} aliases used by {@link #SELECT_TRANSACTION_WITH_ENTRIES}. */
-    private static final String JOIN_TRANSACTION_ENTRY_DETAILS = """
-            LEFT JOIN transaction_entries te ON t.id = te.transaction_id
-            LEFT JOIN accounts a ON te.account_id = a.id
-            LEFT JOIN instruments i ON te.instrument_id = i.id
-            """;
-
     @Override
     public Page<Transaction> listLedgerTransactions(String ledgerId, Pageable pageRequest) {
-        final var results = jdbcClient.sql(SELECT_TRANSACTION_WITH_ENTRIES + """
-                        FROM
-                            (SELECT * FROM transactions WHERE ledger_id = :ledgerId
-                             ORDER BY date DESC, created_at DESC
-                             OFFSET :offset LIMIT :limit) t
-                        """ + JOIN_TRANSACTION_ENTRY_DETAILS + """
-                        ORDER BY t.date DESC, t.created_at DESC
-                        """)
+        final var results = jdbcClient.sql(LIST_LEDGER_TRANSACTIONS)
                 .param("ledgerId", ledgerId)
                 .param("offset", pageRequest.getOffset())
                 .param("limit", pageRequest.getPageSize())
                 .query(DBTransactionWithEntry.class)
                 .list();
 
-        final var total = jdbcClient.sql("SELECT COUNT(*) FROM transactions WHERE ledger_id = :ledgerId")
+        final var total = jdbcClient.sql(COUNT_LEDGER_TRANSACTIONS)
                 .param("ledgerId", ledgerId)
                 .query(Long.class)
                 .single();
@@ -99,15 +92,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public Page<Transaction> searchByDescription(String ledgerId, String description, Pageable pageRequest) {
-        final var results = jdbcClient.sql(SELECT_TRANSACTION_WITH_ENTRIES + """
-                        FROM
-                            (SELECT * FROM transactions WHERE ledger_id = :ledgerId
-                             AND description ILIKE :description
-                             ORDER BY date DESC, created_at DESC
-                             OFFSET :offset LIMIT :limit) t
-                        """ + JOIN_TRANSACTION_ENTRY_DETAILS + """
-                        ORDER BY t.date DESC, t.created_at DESC
-                        """)
+        final var results = jdbcClient.sql(SEARCH_BY_DESCRIPTION)
                 .param("ledgerId", ledgerId)
                 .param("description", containsPattern(description))
                 .param("offset", pageRequest.getOffset())
@@ -115,10 +100,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
                 .query(DBTransactionWithEntry.class)
                 .list();
 
-        final var total = jdbcClient.sql("""
-                        SELECT COUNT(*) FROM transactions
-                        WHERE ledger_id = :ledgerId AND description ILIKE :description
-                        """)
+        final var total = jdbcClient.sql(COUNT_BY_DESCRIPTION)
                 .param("ledgerId", ledgerId)
                 .param("description", containsPattern(description))
                 .query(Long.class)
@@ -139,16 +121,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public Page<Transaction> listAccountTransactions(String ledgerId, String accountId, Pageable pageRequest) {
-        final var results = jdbcClient.sql(SELECT_TRANSACTION_WITH_ENTRIES + """
-                        FROM
-                            (SELECT DISTINCT t.* FROM transactions t
-                             INNER JOIN transaction_entries te ON t.id = te.transaction_id
-                             WHERE t.ledger_id = :ledgerId AND te.account_id = :accountId
-                             ORDER BY t.date DESC, t.created_at DESC
-                             OFFSET :offset LIMIT :limit) t
-                        """ + JOIN_TRANSACTION_ENTRY_DETAILS + """
-                        ORDER BY t.date DESC, t.created_at DESC
-                        """)
+        final var results = jdbcClient.sql(LIST_ACCOUNT_TRANSACTIONS)
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .param("offset", pageRequest.getOffset())
@@ -156,11 +129,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
                 .query(DBTransactionWithEntry.class)
                 .list();
 
-        final var total = jdbcClient.sql("""
-                        SELECT COUNT(DISTINCT t.id) FROM transactions t
-                        INNER JOIN transaction_entries te ON t.id = te.transaction_id
-                        WHERE t.ledger_id = :ledgerId AND te.account_id = :accountId
-                        """)
+        final var total = jdbcClient.sql(COUNT_ACCOUNT_TRANSACTIONS)
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .query(Long.class)
@@ -175,30 +144,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
         // Collect the target account plus all of its descendants via the
         // parent_account_id tree, then return every transaction in the given
         // month that touches any account in that subtree.
-        final var results = jdbcClient.sql("""
-                        WITH RECURSIVE account_tree AS (
-                            SELECT id FROM accounts
-                            WHERE id = :accountId AND ledger_id = :ledgerId
-
-                            UNION
-
-                            SELECT a.id FROM accounts a
-                            INNER JOIN account_tree at ON a.parent_account_id = at.id
-                            WHERE a.ledger_id = :ledgerId
-                        )
-                        """ + SELECT_TRANSACTION_WITH_ENTRIES + """
-                        FROM
-                            (SELECT DISTINCT t.* FROM transactions t
-                             INNER JOIN transaction_entries te ON t.id = te.transaction_id
-                             WHERE t.ledger_id = :ledgerId
-                               AND te.account_id IN (SELECT id FROM account_tree)
-                               AND t.date >= :periodStart
-                               AND t.date < :periodEnd
-                             ORDER BY t.date DESC, t.created_at DESC
-                             OFFSET :offset LIMIT :limit) t
-                        """ + JOIN_TRANSACTION_ENTRY_DETAILS + """
-                        ORDER BY t.date DESC, t.created_at DESC
-                        """)
+        final var results = jdbcClient.sql(LIST_CATEGORY_TRANSACTIONS)
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .param("periodStart", monthStart(year, month))
@@ -208,24 +154,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
                 .query(DBTransactionWithEntry.class)
                 .list();
 
-        final var total = jdbcClient.sql("""
-                        WITH RECURSIVE account_tree AS (
-                            SELECT id FROM accounts
-                            WHERE id = :accountId AND ledger_id = :ledgerId
-
-                            UNION
-
-                            SELECT a.id FROM accounts a
-                            INNER JOIN account_tree at ON a.parent_account_id = at.id
-                            WHERE a.ledger_id = :ledgerId
-                        )
-                        SELECT COUNT(DISTINCT t.id) FROM transactions t
-                        INNER JOIN transaction_entries te ON t.id = te.transaction_id
-                        WHERE t.ledger_id = :ledgerId
-                          AND te.account_id IN (SELECT id FROM account_tree)
-                          AND t.date >= :periodStart
-                          AND t.date < :periodEnd
-                        """)
+        final var total = jdbcClient.sql(COUNT_CATEGORY_TRANSACTIONS)
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .param("periodStart", monthStart(year, month))
@@ -248,10 +177,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
         // positive like the report breakdown, and amounts are converted to the
         // root account's currency. The per-transaction sums therefore add up to
         // the category total shown on the report.
-        final var root = jdbcClient.sql("""
-                        SELECT type, currency FROM accounts
-                        WHERE id = :accountId AND ledger_id = :ledgerId
-                        """)
+        final var root = jdbcClient.sql(FIND_CATEGORY_ROOT_ACCOUNT)
                 .param("accountId", accountId)
                 .param("ledgerId", ledgerId)
                 .query(DBRootAccount.class)
@@ -263,44 +189,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
         final boolean incomeSign = "INCOME".equals(root.get().type());
 
-        final var rows = jdbcClient.sql("""
-                        WITH RECURSIVE account_tree AS (
-                            SELECT id, currency FROM accounts
-                            WHERE id = :accountId AND ledger_id = :ledgerId
-
-                            UNION
-
-                            SELECT a.id, a.currency FROM accounts a
-                            INNER JOIN account_tree at ON a.parent_account_id = at.id
-                            WHERE a.ledger_id = :ledgerId
-                        ),
-                        root_account AS (
-                            SELECT currency FROM accounts
-                            WHERE id = :accountId AND ledger_id = :ledgerId
-                        )
-                        SELECT
-                            t.id AS id,
-                            t.date,
-                            t.description,
-                            t.created_at,
-                            SUM(
-                                (CASE WHEN te.type = :positiveType THEN 1 ELSE -1 END) *
-                                (CASE
-                                    WHEN te.to_currency = (SELECT currency FROM root_account) THEN te.to_amount
-                                    WHEN te.currency = (SELECT currency FROM root_account) THEN te.amount
-                                    ELSE 0
-                                END)
-                            ) AS amount
-                        FROM transactions t
-                        INNER JOIN transaction_entries te ON t.id = te.transaction_id
-                        WHERE t.ledger_id = :ledgerId
-                          AND te.account_id IN (SELECT id FROM account_tree)
-                          AND t.date >= :periodStart
-                          AND t.date < :periodEnd
-                        GROUP BY t.id, t.date, t.description, t.created_at
-                        ORDER BY t.date DESC, t.created_at DESC
-                        OFFSET :offset LIMIT :limit
-                        """)
+        final var rows = jdbcClient.sql(LIST_CATEGORY_TRANSACTION_AMOUNTS)
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .param("positiveType", incomeSign ? "CREDIT" : "DEBIT")
@@ -311,24 +200,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
                 .query(DBCategoryTransactionRow.class)
                 .list();
 
-        final var total = jdbcClient.sql("""
-                        WITH RECURSIVE account_tree AS (
-                            SELECT id FROM accounts
-                            WHERE id = :accountId AND ledger_id = :ledgerId
-
-                            UNION
-
-                            SELECT a.id FROM accounts a
-                            INNER JOIN account_tree at ON a.parent_account_id = at.id
-                            WHERE a.ledger_id = :ledgerId
-                        )
-                        SELECT COUNT(DISTINCT t.id) FROM transactions t
-                        INNER JOIN transaction_entries te ON t.id = te.transaction_id
-                        WHERE t.ledger_id = :ledgerId
-                          AND te.account_id IN (SELECT id FROM account_tree)
-                          AND t.date >= :periodStart
-                          AND t.date < :periodEnd
-                        """)
+        final var total = jdbcClient.sql(COUNT_CATEGORY_TRANSACTIONS)
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .param("periodStart", monthStart(year, month))
@@ -348,11 +220,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public Optional<Transaction> findById(String ledgerId, String transactionId) {
-        final var results = jdbcClient.sql(SELECT_TRANSACTION_WITH_ENTRIES + """
-                        FROM transactions t
-                        """ + JOIN_TRANSACTION_ENTRY_DETAILS + """
-                        WHERE t.ledger_id = :ledgerId AND t.id = :transactionId
-                        """)
+        final var results = jdbcClient.sql(FIND_BY_ID)
                 .param("ledgerId", ledgerId)
                 .param("transactionId", transactionId)
                 .query(DBTransactionWithEntry.class)
@@ -367,10 +235,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public Transaction create(String ledgerId, Transaction transaction) {
-        jdbcClient.sql("""
-                        INSERT INTO transactions (id, ledger_id, date, description, created_at)
-                        VALUES (:id, :ledgerId, :date, :description, :createdAt)
-                        """)
+        jdbcClient.sql(CREATE)
                 .param("id", transaction.id())
                 .param("ledgerId", ledgerId)
                 .param("date", Date.valueOf(transaction.date()))
@@ -387,10 +252,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
     @Override
     public Transaction update(String ledgerId, Transaction transaction) {
         // Update transaction
-        jdbcClient.sql("""
-                        UPDATE transactions SET date = :date, description = :description
-                        WHERE id = :id AND ledger_id = :ledgerId
-                        """)
+        jdbcClient.sql(UPDATE)
                 .param("id", transaction.id())
                 .param("ledgerId", ledgerId)
                 .param("date", Date.valueOf(transaction.date()))
@@ -413,10 +275,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
         allEntries.addAll(transaction.creditEntries());
 
         for (var entry : allEntries) {
-            jdbcClient.sql("""
-                            INSERT INTO transaction_entries (id, transaction_id, account_id, amount, type, currency, to_amount, to_currency, instrument_id, quantity, envelope_id)
-                            VALUES (:id, :transactionId, :accountId, :amount, :type, :currency, :toAmount, :toCurrency, :instrumentId, :quantity, :envelopeId)
-                            """)
+            jdbcClient.sql(INSERT_ENTRY)
                     .param("id", UuidCreator.getTimeOrderedEpoch().toString())
                     .param("transactionId", transaction.id())
                     .param("accountId", entry.accountId())
@@ -438,7 +297,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
         deleteEntries(ledgerId, transactionId);
 
         // Then delete transaction
-        jdbcClient.sql("DELETE FROM transactions WHERE id = :id AND ledger_id = :ledgerId")
+        jdbcClient.sql(DELETE)
                 .param("id", transactionId)
                 .param("ledgerId", ledgerId)
                 .update();
@@ -449,13 +308,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
      * ledger so an id from another ledger can never touch its entries.
      */
     private void deleteEntries(String ledgerId, String transactionId) {
-        jdbcClient.sql("""
-                        DELETE FROM transaction_entries te
-                        USING transactions t
-                        WHERE te.transaction_id = t.id
-                          AND t.id = :transactionId
-                          AND t.ledger_id = :ledgerId
-                        """)
+        jdbcClient.sql(DELETE_ENTRIES)
                 .param("transactionId", transactionId)
                 .param("ledgerId", ledgerId)
                 .update();
@@ -518,23 +371,15 @@ public class TransactionJdbcRepository implements TransactionRepository {
     @Override
     public List<TransactionExportRow> listEntriesForExport(String ledgerId, Collection<String> accountIds,
                                                            LocalDate from, LocalDate toExclusive) {
-        // Predicates are appended (and their params bound) only when present:
+        // Predicates are spliced in (and their params bound) only when present:
         // JdbcClient rejects bound params that do not appear in the SQL.
         final var accountFilter = accountIds != null && !accountIds.isEmpty()
                 ? " AND te.account_id IN (:accountIds)" : "";
         final var fromFilter = from != null ? " AND t.date >= :from" : "";
         final var toFilter = toExclusive != null ? " AND t.date < :toExclusive" : "";
 
-        final var spec = jdbcClient.sql(SELECT_TRANSACTION_WITH_ENTRIES + """
-                        FROM
-                            (SELECT DISTINCT t.* FROM transactions t
-                             INNER JOIN transaction_entries te ON t.id = te.transaction_id
-                             WHERE t.ledger_id = :ledgerId"""
-                        + accountFilter + fromFilter + toFilter + """
-                            ) t
-                        """ + JOIN_TRANSACTION_ENTRY_DETAILS + """
-                        ORDER BY t.date ASC, t.created_at ASC, t.id ASC, te.id ASC
-                        """)
+        final var spec = jdbcClient.sql(SqlFiles.splice(LIST_ENTRIES_FOR_EXPORT, OPTIONAL_FILTERS,
+                        accountFilter + fromFilter + toFilter))
                 .param("ledgerId", ledgerId);
         if (!accountFilter.isEmpty()) {
             spec.param("accountIds", List.copyOf(accountIds));
@@ -585,25 +430,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
         }
 
         final var dateFilter = toExclusive != null ? " AND t.date < :toExclusive" : "";
-        final var spec = jdbcClient.sql("""
-                        SELECT
-                            te.account_id,
-                            SUM(
-                                (CASE WHEN te.type = 'DEBIT' THEN 1 ELSE -1 END) *
-                                (CASE
-                                    WHEN te.to_currency = a.currency THEN te.to_amount
-                                    WHEN te.currency = a.currency THEN te.amount
-                                    ELSE 0
-                                END)
-                            ) AS balance
-                        FROM transactions t
-                        INNER JOIN transaction_entries te ON t.id = te.transaction_id
-                        INNER JOIN accounts a ON te.account_id = a.id
-                        WHERE t.ledger_id = :ledgerId
-                          AND te.account_id IN (:accountIds)""" + dateFilter + """
-
-                        GROUP BY te.account_id
-                        """)
+        final var spec = jdbcClient.sql(SqlFiles.splice(GET_ACCOUNT_BALANCES_AS_OF, OPTIONAL_FILTERS, dateFilter))
                 .param("ledgerId", ledgerId)
                 .param("accountIds", List.copyOf(accountIds));
         if (toExclusive != null) {
@@ -618,12 +445,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public List<String> findDistinctDescriptions(String ledgerId) {
-        return jdbcClient.sql("""
-                        SELECT DISTINCT description
-                        FROM transactions
-                        WHERE ledger_id = :ledgerId
-                        ORDER BY description
-                        """)
+        return jdbcClient.sql(FIND_DISTINCT_DESCRIPTIONS)
                 .param("ledgerId", ledgerId)
                 .query(String.class)
                 .list();
@@ -632,19 +454,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
     @Override
     public List<Transaction> findTransactionTemplates(String ledgerId) {
         // Get the most recent transaction for each unique description
-        final var results = jdbcClient.sql("""
-                        WITH latest_transactions AS (
-                            SELECT DISTINCT ON (description)
-                                id, ledger_id, date, description, created_at
-                            FROM transactions
-                            WHERE ledger_id = :ledgerId
-                            ORDER BY description, date DESC, created_at DESC
-                        )
-                        """ + SELECT_TRANSACTION_WITH_ENTRIES + """
-                        FROM latest_transactions t
-                        """ + JOIN_TRANSACTION_ENTRY_DETAILS + """
-                        ORDER BY t.description
-                        """)
+        final var results = jdbcClient.sql(FIND_TRANSACTION_TEMPLATES)
                 .param("ledgerId", ledgerId)
                 .query(DBTransactionWithEntry.class)
                 .list();
@@ -656,30 +466,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public MonthlyReport getMonthlyReport(String ledgerId, int year, int month) {
-        final var rows = jdbcClient.sql("""
-                        SELECT
-                            COALESCE(te.to_currency, te.currency) AS currency,
-                            CASE
-                                WHEN a.type = 'INCOME' AND te.type = 'CREDIT' THEN 'INCOME'
-                                WHEN a.type = 'EXPENSE' AND te.type = 'DEBIT' THEN 'EXPENSE'
-                            END AS category,
-                            SUM(COALESCE(te.to_amount, te.amount)) AS total
-                        FROM transactions t
-                        JOIN transaction_entries te ON t.id = te.transaction_id
-                        JOIN accounts a ON te.account_id = a.id
-                        WHERE t.ledger_id = :ledgerId
-                          AND t.date >= :periodStart
-                          AND t.date < :periodEnd
-                          AND (
-                              (a.type = 'INCOME' AND te.type = 'CREDIT')
-                              OR (a.type = 'EXPENSE' AND te.type = 'DEBIT')
-                          )
-                        GROUP BY COALESCE(te.to_currency, te.currency),
-                                 CASE
-                                     WHEN a.type = 'INCOME' AND te.type = 'CREDIT' THEN 'INCOME'
-                                     WHEN a.type = 'EXPENSE' AND te.type = 'DEBIT' THEN 'EXPENSE'
-                                 END
-                        """)
+        final var rows = jdbcClient.sql(GET_MONTHLY_REPORT)
                 .param("ledgerId", ledgerId)
                 .param("periodStart", monthStart(year, month))
                 .param("periodEnd", monthEnd(year, month))
@@ -704,33 +491,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public MonthlyExpenseBreakdown getMonthlyExpenseBreakdown(String ledgerId, int year, int month) {
-        final var rows = jdbcClient.sql("""
-                        WITH RECURSIVE account_tree AS (
-                            SELECT id, id AS root_id
-                            FROM accounts
-                            WHERE ledger_id = :ledgerId
-
-                            UNION
-
-                            SELECT a.id, at.root_id
-                            FROM accounts a
-                            INNER JOIN account_tree at ON a.parent_account_id = at.id
-                            WHERE a.ledger_id = :ledgerId
-                        )
-                        SELECT
-                            a.id AS account_id,
-                            SUM(ms.debit_total) - SUM(ms.credit_total) AS amount
-                        FROM accounts a
-                        INNER JOIN account_tree at ON at.root_id = a.id
-                        INNER JOIN monthly_account_summary ms
-                            ON ms.account_id = at.id
-                           AND ms.currency = a.currency
-                           AND ms.period_year = :year
-                           AND ms.period_month = :month
-                        WHERE a.ledger_id = :ledgerId
-                          AND a.type = 'EXPENSE'
-                        GROUP BY a.id
-                        """)
+        final var rows = jdbcClient.sql(GET_MONTHLY_EXPENSE_BREAKDOWN)
                 .param("ledgerId", ledgerId)
                 .param("year", year)
                 .param("month", month)
@@ -751,33 +512,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public MonthlyIncomeBreakdown getMonthlyIncomeBreakdown(String ledgerId, int year, int month) {
-        final var rows = jdbcClient.sql("""
-                        WITH RECURSIVE account_tree AS (
-                            SELECT id, id AS root_id
-                            FROM accounts
-                            WHERE ledger_id = :ledgerId
-
-                            UNION
-
-                            SELECT a.id, at.root_id
-                            FROM accounts a
-                            INNER JOIN account_tree at ON a.parent_account_id = at.id
-                            WHERE a.ledger_id = :ledgerId
-                        )
-                        SELECT
-                            a.id AS account_id,
-                            SUM(ms.credit_total) - SUM(ms.debit_total) AS amount
-                        FROM accounts a
-                        INNER JOIN account_tree at ON at.root_id = a.id
-                        INNER JOIN monthly_account_summary ms
-                            ON ms.account_id = at.id
-                           AND ms.currency = a.currency
-                           AND ms.period_year = :year
-                           AND ms.period_month = :month
-                        WHERE a.ledger_id = :ledgerId
-                          AND a.type = 'INCOME'
-                        GROUP BY a.id
-                        """)
+        final var rows = jdbcClient.sql(GET_MONTHLY_INCOME_BREAKDOWN)
                 .param("ledgerId", ledgerId)
                 .param("year", year)
                 .param("month", month)

@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.envelopes;
 
+import com.rslima.ricash.sql.SqlFiles;
 import com.github.f4b6a3.uuid.UuidCreator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,6 +13,12 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Slf4j
 public class EnvelopeAccountMappingJdbcRepository implements EnvelopeAccountMappingRepository {
+    private static final String FIND_BY_ENVELOPE_ID = SqlFiles.load("envelope-account-mappings/find-by-envelope-id.sql");
+    private static final String DELETE_BY_ENVELOPE_ID = SqlFiles.load("envelope-account-mappings/delete-by-envelope-id.sql");
+    private static final String DELETE_BY_ACCOUNT_ID = SqlFiles.load("envelope-account-mappings/delete-by-account-id.sql");
+    private static final String INSERT = SqlFiles.load("envelope-account-mappings/insert.sql");
+    private static final String FIND_ALL_MAPPINGS_FOR_LEDGER = SqlFiles.load("envelope-account-mappings/find-all-mappings-for-ledger.sql");
+
     private final JdbcClient jdbcClient;
 
     record DBMapping(String id, String envelopeId, String accountId) {
@@ -19,11 +26,7 @@ public class EnvelopeAccountMappingJdbcRepository implements EnvelopeAccountMapp
 
     @Override
     public List<EnvelopeAccountMapping> findByEnvelopeId(String envelopeId) {
-        return jdbcClient.sql("""
-                        SELECT id, envelope_id, account_id
-                        FROM envelope_account_mappings
-                        WHERE envelope_id = :envelopeId
-                        """)
+        return jdbcClient.sql(FIND_BY_ENVELOPE_ID)
                 .param("envelopeId", envelopeId)
                 .query(DBMapping.class)
                 .list()
@@ -35,18 +38,14 @@ public class EnvelopeAccountMappingJdbcRepository implements EnvelopeAccountMapp
     @Override
     public void setMappingsForEnvelope(String envelopeId, List<String> accountIds) {
         // First, remove existing mappings for this envelope
-        jdbcClient.sql("""
-                        DELETE FROM envelope_account_mappings WHERE envelope_id = :envelopeId
-                        """)
+        jdbcClient.sql(DELETE_BY_ENVELOPE_ID)
                 .param("envelopeId", envelopeId)
                 .update();
 
         // Also remove any mappings for these accounts (since each account can only map to one envelope)
         if (!accountIds.isEmpty()) {
             for (String accountId : accountIds) {
-                jdbcClient.sql("""
-                                DELETE FROM envelope_account_mappings WHERE account_id = :accountId
-                                """)
+                jdbcClient.sql(DELETE_BY_ACCOUNT_ID)
                         .param("accountId", accountId)
                         .update();
             }
@@ -55,10 +54,7 @@ public class EnvelopeAccountMappingJdbcRepository implements EnvelopeAccountMapp
         // Insert new mappings
         for (String accountId : accountIds) {
             var id = UuidCreator.getTimeOrderedEpoch().toString();
-            jdbcClient.sql("""
-                            INSERT INTO envelope_account_mappings (id, envelope_id, account_id)
-                            VALUES (:id, :envelopeId, :accountId)
-                            """)
+            jdbcClient.sql(INSERT)
                     .param("id", id)
                     .param("envelopeId", envelopeId)
                     .param("accountId", accountId)
@@ -68,21 +64,14 @@ public class EnvelopeAccountMappingJdbcRepository implements EnvelopeAccountMapp
 
     @Override
     public void deleteByEnvelopeId(String envelopeId) {
-        jdbcClient.sql("""
-                        DELETE FROM envelope_account_mappings WHERE envelope_id = :envelopeId
-                        """)
+        jdbcClient.sql(DELETE_BY_ENVELOPE_ID)
                 .param("envelopeId", envelopeId)
                 .update();
     }
 
     @Override
     public Map<String, String> findAllMappingsForLedger(String ledgerId) {
-        var mappings = jdbcClient.sql("""
-                        SELECT m.id, m.envelope_id, m.account_id
-                        FROM envelope_account_mappings m
-                        JOIN envelopes e ON m.envelope_id = e.id
-                        WHERE e.ledger_id = :ledgerId
-                        """)
+        var mappings = jdbcClient.sql(FIND_ALL_MAPPINGS_FOR_LEDGER)
                 .param("ledgerId", ledgerId)
                 .query(DBMapping.class)
                 .list();

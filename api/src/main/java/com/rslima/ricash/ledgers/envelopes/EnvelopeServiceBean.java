@@ -132,7 +132,8 @@ public class EnvelopeServiceBean implements EnvelopeService {
                 request.year(),
                 request.month(),
                 request.allocatedAmount(),
-                request.notes()
+                request.notes(),
+                Instant.now(clock)
         );
     }
 
