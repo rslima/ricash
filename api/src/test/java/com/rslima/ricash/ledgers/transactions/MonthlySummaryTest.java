@@ -1,7 +1,9 @@
 package com.rslima.ricash.ledgers.transactions;
 
 import com.rslima.ricash.TestRicashApplication;
+import com.rslima.ricash.ledgers.DateRanges;
 import com.rslima.ricash.ledgers.envelopes.EnvelopeAllocationJdbcRepository;
+import com.rslima.ricash.sql.SqlFiles;
 import com.rslima.ricash.testsupport.DbFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,14 +33,20 @@ class MonthlySummaryTest {
     @Autowired
     private JdbcClient jdbcClient;
 
+    @Autowired
+    private SqlFiles sqlFiles;
+
+    @Autowired
+    private DateRanges dateRanges;
+
     private TransactionJdbcRepository transactionRepository;
     private EnvelopeAllocationJdbcRepository envelopeAllocationRepository;
     private DbFixtures fixtures;
 
     @BeforeEach
     void setUp() {
-        transactionRepository = new TransactionJdbcRepository(jdbcClient);
-        envelopeAllocationRepository = new EnvelopeAllocationJdbcRepository(jdbcClient);
+        transactionRepository = new TransactionJdbcRepository(jdbcClient, sqlFiles, dateRanges);
+        envelopeAllocationRepository = new EnvelopeAllocationJdbcRepository(jdbcClient, sqlFiles, dateRanges);
         fixtures = new DbFixtures(jdbcClient);
 
         fixtures.cleanAll();

@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.instruments;
 
+import com.rslima.ricash.web.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.hateoas.CollectionModel;
@@ -9,7 +10,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-import static com.rslima.ricash.web.AuthenticatedUser.userId;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 
 @RestController
@@ -20,13 +20,14 @@ public class PortfolioController {
 
     private final PortfolioService portfolioService;
     private final InstrumentPositionMapper positionMapper;
+    private final AuthenticatedUser authenticatedUser;
 
     @GetMapping
     public CollectionModel<EntityModel<InstrumentPositionResource>> getAllPositions(
             @PathVariable String ledgerSlug,
             JwtAuthenticationToken principal) {
 
-        List<InstrumentPosition> positions = portfolioService.getAllPositions(userId(principal), ledgerSlug);
+        List<InstrumentPosition> positions = portfolioService.getAllPositions(authenticatedUser.userId(principal), ledgerSlug);
 
         List<EntityModel<InstrumentPositionResource>> resources = positions.stream()
                 .map(positionMapper::toResource)
@@ -42,7 +43,7 @@ public class PortfolioController {
             @PathVariable String accountId,
             JwtAuthenticationToken principal) {
 
-        List<InstrumentPosition> positions = portfolioService.getPositions(userId(principal), ledgerSlug, accountId);
+        List<InstrumentPosition> positions = portfolioService.getPositions(authenticatedUser.userId(principal), ledgerSlug, accountId);
 
         List<EntityModel<InstrumentPositionResource>> resources = positions.stream()
                 .map(positionMapper::toResource)

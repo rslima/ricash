@@ -47,7 +47,7 @@ public class AccountServiceBean implements AccountService {
         validateParent(ledger.id(), null, request.parentAccountId());
 
         final var baseSlug = slugService.slugify(request.name());
-        final var slug = SlugService.uniqueSlug(baseSlug, s -> accountRepository.existsBySlug(ledger.id(), s));
+        final var slug = slugService.uniqueSlug(baseSlug, s -> accountRepository.existsBySlug(ledger.id(), s));
 
         final var account = new Account(
                 UuidCreator.getTimeOrderedEpoch().toString(),

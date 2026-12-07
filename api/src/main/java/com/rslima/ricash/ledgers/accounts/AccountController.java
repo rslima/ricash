@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.accounts;
 
+import com.rslima.ricash.web.AuthenticatedUser;
 import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
 import jakarta.validation.Valid;
@@ -21,7 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import org.springframework.http.MediaType;
 
-import static com.rslima.ricash.web.AuthenticatedUser.userId;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
@@ -34,6 +34,9 @@ public class AccountController {
 
     private final AccountService accountService;
     private final AccountMapper accountMapper;
+    private final AuthenticatedUser authenticatedUser;
+    private final Pages pages;
+    private final PagedModels pagedModels;
 
     @GetMapping
     public PagedModel<EntityModel<AccountResource>> listAccounts(
@@ -42,11 +45,11 @@ public class AccountController {
             @RequestParam(name = "page[number]", required = false, defaultValue = "0") int page,
             @RequestParam(name = "page[size]", required = false, defaultValue = "20") int size) {
 
-        final var pageable = Pages.of(page, size);
-        var accountResources = accountService.listLedgerAccounts(userId(principal), ledgerSlug, pageable)
+        final var pageable = pages.of(page, size);
+        var accountResources = accountService.listLedgerAccounts(authenticatedUser.userId(principal), ledgerSlug, pageable)
                 .map(account -> toEntityModel(ledgerSlug, account, principal));
 
-        return PagedModels.toPagedModel(accountResources,
+        return pagedModels.toPagedModel(accountResources,
                 p -> methodOn(AccountController.class).listAccounts(ledgerSlug, principal, p, pageable.getPageSize()));
     }
 
@@ -56,7 +59,7 @@ public class AccountController {
             @PathVariable String accountId,
             JwtAuthenticationToken principal) {
 
-        final var account = accountService.find(userId(principal), ledgerSlug, accountId)
+        final var account = accountService.find(authenticatedUser.userId(principal), ledgerSlug, accountId)
                 .orElseThrow(() -> new AccountNotFoundException(accountId));
 
         return toEntityModel(ledgerSlug, account, principal);
@@ -68,7 +71,7 @@ public class AccountController {
             JwtAuthenticationToken principal,
             @Valid @RequestBody CreateAccountRequest request) {
 
-        Account createdAccount = accountService.create(userId(principal), ledgerSlug, request);
+        Account createdAccount = accountService.create(authenticatedUser.userId(principal), ledgerSlug, request);
         EntityModel<AccountResource> entityModel = toEntityModel(ledgerSlug, createdAccount, principal);
 
         return ResponseEntity
@@ -83,7 +86,7 @@ public class AccountController {
             JwtAuthenticationToken principal,
             @Valid @RequestBody UpdateAccountRequest request) {
 
-        Account updatedAccount = accountService.update(userId(principal), ledgerSlug, accountId, request);
+        Account updatedAccount = accountService.update(authenticatedUser.userId(principal), ledgerSlug, accountId, request);
         return toEntityModel(ledgerSlug, updatedAccount, principal);
     }
 
@@ -92,7 +95,7 @@ public class AccountController {
             @PathVariable String ledgerSlug,
             JwtAuthenticationToken principal) {
 
-        var summary = accountService.getBalanceSummary(userId(principal), ledgerSlug);
+        var summary = accountService.getBalanceSummary(authenticatedUser.userId(principal), ledgerSlug);
         var resource = new BalanceSummaryResource(ledgerSlug, summary.balanceByCurrency());
         return ResponseEntity.ok(resource);
     }
@@ -103,7 +106,7 @@ public class AccountController {
             @PathVariable String accountId,
             JwtAuthenticationToken principal) {
 
-        accountService.delete(userId(principal), ledgerSlug, accountId);
+        accountService.delete(authenticatedUser.userId(principal), ledgerSlug, accountId);
         return ResponseEntity.noContent().build();
     }
 

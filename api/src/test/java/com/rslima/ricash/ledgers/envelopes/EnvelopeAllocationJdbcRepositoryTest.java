@@ -1,6 +1,8 @@
 package com.rslima.ricash.ledgers.envelopes;
 
 import com.rslima.ricash.TestRicashApplication;
+import com.rslima.ricash.ledgers.DateRanges;
+import com.rslima.ricash.sql.SqlFiles;
 import com.rslima.ricash.testsupport.DbFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,13 +38,19 @@ class EnvelopeAllocationJdbcRepositoryTest {
     private JdbcClient jdbcClient;
 
     @Autowired
+    private SqlFiles sqlFiles;
+
+    @Autowired
+    private DateRanges dateRanges;
+
+    @Autowired
     private DataSource dataSource;
 
     private EnvelopeAllocationJdbcRepository repository;
 
     @BeforeEach
     void setUp() {
-        repository = new EnvelopeAllocationJdbcRepository(jdbcClient);
+        repository = new EnvelopeAllocationJdbcRepository(jdbcClient, sqlFiles, dateRanges);
         var fixtures = new DbFixtures(jdbcClient);
         fixtures.cleanAll();
         fixtures.insertUser("user-1");

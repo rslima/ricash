@@ -31,20 +31,14 @@ public class ExchangeRateJdbcRepository implements ExchangeRateRepository {
         rs.getTimestamp("created_at").toInstant()
     );
 
-    private static final String FIND_RATE = SqlFiles.load("exchange-rates/find-rate.sql");
-    private static final String SAVE = SqlFiles.load("exchange-rates/save.sql");
-    private static final String COUNT_ALL = SqlFiles.load("exchange-rates/count-all.sql");
-    private static final String FIND_ALL = SqlFiles.load("exchange-rates/find-all.sql");
-    private static final String DELETE_BY_ID = SqlFiles.load("exchange-rates/delete-by-id.sql");
-    private static final String FIND_DISTINCT_EXTERNAL_PAIRS = SqlFiles.load("exchange-rates/find-distinct-external-pairs.sql");
-
     private final JdbcClient jdbcClient;
+    private final SqlFiles sqlFiles;
 
     @Override
     public Optional<ExchangeRate> findRate(String fromCurrency, String toCurrency, LocalDate date) {
         log.debug("Finding exchange rate from {} to {} for date {}", fromCurrency, toCurrency, date);
 
-        return jdbcClient.sql(FIND_RATE)
+        return jdbcClient.sql(sqlFiles.load("exchange-rates/find-rate.sql"))
             .param("fromCurrency", fromCurrency)
             .param("toCurrency", toCurrency)
             .param("date", Date.valueOf(date))
@@ -60,7 +54,7 @@ public class ExchangeRateJdbcRepository implements ExchangeRateRepository {
         final var id = exchangeRate.id() != null ? exchangeRate.id() : UuidCreator.getTimeOrderedEpoch().toString();
         final var createdAt = exchangeRate.createdAt() != null ? exchangeRate.createdAt() : Instant.now();
 
-        jdbcClient.sql(SAVE)
+        jdbcClient.sql(sqlFiles.load("exchange-rates/save.sql"))
             .param("id", id)
             .param("fromCurrency", exchangeRate.fromCurrency())
             .param("toCurrency", exchangeRate.toCurrency())
@@ -86,12 +80,12 @@ public class ExchangeRateJdbcRepository implements ExchangeRateRepository {
         log.debug("Finding all exchange rates with pagination: page={}, size={}", pageable.getPageNumber(), pageable.getPageSize());
 
         // Count total
-        Long total = jdbcClient.sql(COUNT_ALL)
+        Long total = jdbcClient.sql(sqlFiles.load("exchange-rates/count-all.sql"))
             .query(Long.class)
             .single();
 
         // Query with pagination
-        List<ExchangeRate> rates = jdbcClient.sql(FIND_ALL)
+        List<ExchangeRate> rates = jdbcClient.sql(sqlFiles.load("exchange-rates/find-all.sql"))
             .param("limit", pageable.getPageSize())
             .param("offset", pageable.getOffset())
             .query(ROW_MAPPER)
@@ -103,14 +97,14 @@ public class ExchangeRateJdbcRepository implements ExchangeRateRepository {
     @Override
     public void deleteById(String id) {
         log.debug("Deleting exchange rate with id {}", id);
-        jdbcClient.sql(DELETE_BY_ID)
+        jdbcClient.sql(sqlFiles.load("exchange-rates/delete-by-id.sql"))
             .param("id", id)
             .update();
     }
 
     @Override
     public List<CurrencyPair> findDistinctExternalPairs() {
-        return jdbcClient.sql(FIND_DISTINCT_EXTERNAL_PAIRS)
+        return jdbcClient.sql(sqlFiles.load("exchange-rates/find-distinct-external-pairs.sql"))
             .query((rs, rowNum) -> new CurrencyPair(
                 rs.getString("from_currency"),
                 rs.getString("to_currency")))

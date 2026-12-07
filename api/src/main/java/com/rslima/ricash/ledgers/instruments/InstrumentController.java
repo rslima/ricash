@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.instruments;
 
+import com.rslima.ricash.web.AuthenticatedUser;
 import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
 import jakarta.validation.Valid;
@@ -16,7 +17,6 @@ import java.util.List;
 
 import org.springframework.hateoas.CollectionModel;
 
-import static com.rslima.ricash.web.AuthenticatedUser.userId;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
@@ -29,6 +29,9 @@ public class InstrumentController {
 
     private final InstrumentService instrumentService;
     private final InstrumentMapper instrumentMapper;
+    private final AuthenticatedUser authenticatedUser;
+    private final Pages pages;
+    private final PagedModels pagedModels;
 
     @GetMapping
     public PagedModel<EntityModel<InstrumentResource>> listInstruments(
@@ -37,12 +40,12 @@ public class InstrumentController {
             @RequestParam(name = "page[number]", required = false, defaultValue = "0") int page,
             @RequestParam(name = "page[size]", required = false, defaultValue = "20") int size) {
 
-        final var pageable = Pages.of(page, size);
+        final var pageable = pages.of(page, size);
         Page<EntityModel<InstrumentResource>> instrumentResources = instrumentService
-                .listByLedger(userId(principal), ledgerSlug, pageable)
+                .listByLedger(authenticatedUser.userId(principal), ledgerSlug, pageable)
                 .map(instrument -> toEntityModel(instrument, ledgerSlug, principal));
 
-        return PagedModels.toPagedModel(instrumentResources,
+        return pagedModels.toPagedModel(instrumentResources,
                 p -> methodOn(InstrumentController.class).listInstruments(ledgerSlug, principal, p, pageable.getPageSize()));
     }
 
@@ -52,7 +55,7 @@ public class InstrumentController {
             JwtAuthenticationToken principal) {
 
         List<EntityModel<InstrumentResource>> resources = instrumentService
-                .listAllByLedger(userId(principal), ledgerSlug).stream()
+                .listAllByLedger(authenticatedUser.userId(principal), ledgerSlug).stream()
                 .map(instrument -> toEntityModel(instrument, ledgerSlug, principal))
                 .toList();
         return CollectionModel.of(resources);
@@ -64,7 +67,7 @@ public class InstrumentController {
             @PathVariable String instrumentId,
             JwtAuthenticationToken principal) {
 
-        final var instrument = instrumentService.find(userId(principal), ledgerSlug, instrumentId)
+        final var instrument = instrumentService.find(authenticatedUser.userId(principal), ledgerSlug, instrumentId)
                 .orElseThrow(() -> new InstrumentNotFoundException(instrumentId));
 
         return toEntityModel(instrument, ledgerSlug, principal);
@@ -77,7 +80,7 @@ public class InstrumentController {
             @Valid @RequestBody CreateInstrumentRequest request) {
 
         Instrument created = instrumentService.create(
-                userId(principal),
+                authenticatedUser.userId(principal),
                 ledgerSlug,
                 request.symbol(),
                 request.name(),
@@ -103,7 +106,7 @@ public class InstrumentController {
             @Valid @RequestBody UpdateInstrumentRequest request) {
 
         Instrument updated = instrumentService.update(
-                userId(principal),
+                authenticatedUser.userId(principal),
                 ledgerSlug,
                 instrumentId,
                 request.symbol(),
@@ -124,7 +127,7 @@ public class InstrumentController {
             @PathVariable String instrumentId,
             JwtAuthenticationToken principal) {
 
-        instrumentService.delete(userId(principal), ledgerSlug, instrumentId);
+        instrumentService.delete(authenticatedUser.userId(principal), ledgerSlug, instrumentId);
         return ResponseEntity.noContent().build();
     }
 

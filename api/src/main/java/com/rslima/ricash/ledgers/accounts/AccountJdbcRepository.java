@@ -19,30 +19,19 @@ import java.util.Optional;
 @RequiredArgsConstructor
 @Slf4j
 public class AccountJdbcRepository implements AccountRepository {
-    private static final String LIST_LEDGER_ACCOUNTS = SqlFiles.load("accounts/list-ledger-accounts.sql");
-    private static final String COUNT_LEDGER_ACCOUNTS = SqlFiles.load("accounts/count-ledger-accounts.sql");
-    private static final String FIND_BY_ID = SqlFiles.load("accounts/find-by-id.sql");
-    private static final String FIND_REFS_BY_IDS = SqlFiles.load("accounts/find-refs-by-ids.sql");
-    private static final String CREATE = SqlFiles.load("accounts/create.sql");
-    private static final String UPDATE = SqlFiles.load("accounts/update.sql");
-    private static final String EXISTS_BY_SLUG = SqlFiles.load("accounts/exists-by-slug.sql");
-    private static final String FIND_CHILD_ACCOUNT_IDS = SqlFiles.load("accounts/find-child-account-ids.sql");
-    private static final String HAS_TRANSACTIONS = SqlFiles.load("accounts/has-transactions.sql");
-    private static final String DELETE = SqlFiles.load("accounts/delete.sql");
-    private static final String GET_BALANCE_SUMMARY = SqlFiles.load("accounts/get-balance-summary.sql");
-
     private final JdbcClient jdbcClient;
+    private final SqlFiles sqlFiles;
 
     @Override
     public Page<Account> listLedgerAccounts(String ledgerId, Pageable pageRequest) {
-        final var dbAccounts = jdbcClient.sql(LIST_LEDGER_ACCOUNTS)
+        final var dbAccounts = jdbcClient.sql(sqlFiles.load("accounts/list-ledger-accounts.sql"))
                 .param("ledgerId", ledgerId)
                 .param("offset", pageRequest.getOffset())
                 .param("limit", pageRequest.getPageSize())
                 .query(DBAccount.class)
                 .list();
 
-        final var total = jdbcClient.sql(COUNT_LEDGER_ACCOUNTS)
+        final var total = jdbcClient.sql(sqlFiles.load("accounts/count-ledger-accounts.sql"))
                 .param("ledgerId", ledgerId)
                 .query(Long.class)
                 .single();
@@ -56,7 +45,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public Optional<Account> findById(String ledgerId, String accountId) {
-        return jdbcClient.sql(FIND_BY_ID)
+        return jdbcClient.sql(sqlFiles.load("accounts/find-by-id.sql"))
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .query(DBAccount.class)
@@ -69,7 +58,7 @@ public class AccountJdbcRepository implements AccountRepository {
         if (accountIds.isEmpty()) {
             return List.of();
         }
-        return jdbcClient.sql(FIND_REFS_BY_IDS)
+        return jdbcClient.sql(sqlFiles.load("accounts/find-refs-by-ids.sql"))
                 .param("ledgerId", ledgerId)
                 .param("accountIds", List.copyOf(accountIds))
                 .query(AccountRef.class)
@@ -78,7 +67,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public Account create(String ledgerId, Account account) {
-        jdbcClient.sql(CREATE)
+        jdbcClient.sql(sqlFiles.load("accounts/create.sql"))
                 .param("id", account.id())
                 .param("ledgerId", ledgerId)
                 .param("parentAccountId", account.parentAccountId())
@@ -96,7 +85,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public Account update(String ledgerId, String accountId, String name, String description, AccountType type, String currency, String parentAccountId) {
-        jdbcClient.sql(UPDATE)
+        jdbcClient.sql(sqlFiles.load("accounts/update.sql"))
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .param("name", name)
@@ -111,7 +100,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public boolean existsBySlug(String ledgerId, String slug) {
-        return jdbcClient.sql(EXISTS_BY_SLUG)
+        return jdbcClient.sql(sqlFiles.load("accounts/exists-by-slug.sql"))
                 .param("ledgerId", ledgerId)
                 .param("slug", slug)
                 .query(Long.class)
@@ -120,7 +109,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public List<String> findChildAccountIds(String ledgerId, String accountId) {
-        return jdbcClient.sql(FIND_CHILD_ACCOUNT_IDS)
+        return jdbcClient.sql(sqlFiles.load("accounts/find-child-account-ids.sql"))
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .query(String.class)
@@ -129,7 +118,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public boolean hasTransactions(String accountId) {
-        return jdbcClient.sql(HAS_TRANSACTIONS)
+        return jdbcClient.sql(sqlFiles.load("accounts/has-transactions.sql"))
                 .param("accountId", accountId)
                 .query(Long.class)
                 .single() > 0;
@@ -137,7 +126,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public void delete(String ledgerId, String accountId) {
-        jdbcClient.sql(DELETE)
+        jdbcClient.sql(sqlFiles.load("accounts/delete.sql"))
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .update();
@@ -148,7 +137,7 @@ public class AccountJdbcRepository implements AccountRepository {
 
     @Override
     public BalanceSummary getBalanceSummary(String ledgerId) {
-        var entries = jdbcClient.sql(GET_BALANCE_SUMMARY)
+        var entries = jdbcClient.sql(sqlFiles.load("accounts/get-balance-summary.sql"))
                 .param("ledgerId", ledgerId)
                 .query(DBBalanceEntry.class)
                 .list();

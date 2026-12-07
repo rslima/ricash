@@ -1,6 +1,7 @@
 package com.rslima.ricash.ledgers;
 
 import com.rslima.ricash.TestRicashApplication;
+import com.rslima.ricash.sql.SqlFiles;
 import com.rslima.ricash.testsupport.DbFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,12 +26,15 @@ class LedgerJdbcRepositoryTest {
     @Autowired
     private JdbcClient jdbcClient;
 
+    @Autowired
+    private SqlFiles sqlFiles;
+
     private LedgerJdbcRepository repository;
     private DbFixtures fixtures;
 
     @BeforeEach
     void setUp() {
-        repository = new LedgerJdbcRepository(jdbcClient);
+        repository = new LedgerJdbcRepository(jdbcClient, sqlFiles);
         fixtures = new DbFixtures(jdbcClient);
 
         fixtures.cleanAll();

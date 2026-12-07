@@ -2,8 +2,13 @@ package com.rslima.ricash.testsupport;
 
 import com.rslima.ricash.configuration.CorsProperties;
 import com.rslima.ricash.configuration.JwtClaimProperties;
+import com.rslima.ricash.ledgers.DateRanges;
+import com.rslima.ricash.web.AuthenticatedUser;
+import com.rslima.ricash.web.PagedModels;
+import com.rslima.ricash.web.Pages;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 
@@ -15,10 +20,12 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 /**
  * Security stubs for web-layer tests that don't need a database: a mocked
  * JwtDecoder plus the configuration property records SecurityConfiguration
- * depends on. Unlike TestRicashApplication, importing this does NOT start a
- * Postgres container.
+ * depends on, and the helper beans controllers inject (the @WebMvcTest slice
+ * does not pick up plain components). Unlike TestRicashApplication, importing
+ * this does NOT start a Postgres container.
  */
 @TestConfiguration(proxyBeanMethods = false)
+@Import({AuthenticatedUser.class, Pages.class, PagedModels.class, DateRanges.class})
 public class WebTestConfiguration {
 
     @Bean

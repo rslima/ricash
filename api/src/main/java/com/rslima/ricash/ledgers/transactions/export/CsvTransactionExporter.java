@@ -12,16 +12,13 @@ import java.util.List;
  * break. The output is UTF-8 prefixed with a BOM so Excel decodes non-ASCII
  * descriptions correctly.
  */
-public final class CsvTransactionExporter {
+public class CsvTransactionExporter {
 
     private static final String BOM = "\uFEFF";
     private static final String HEADER = "transaction_id,entry_id,date,description,account_id,account_name,"
             + "entry_type,amount,currency,to_amount,to_currency,instrument_symbol,quantity,envelope_id";
 
-    private CsvTransactionExporter() {
-    }
-
-    public static byte[] generate(List<TransactionExportRow> rows) {
+    public byte[] generate(List<TransactionExportRow> rows) {
         final var csv = new StringBuilder(BOM);
         csv.append(HEADER).append("\r\n");
         for (var row : rows) {

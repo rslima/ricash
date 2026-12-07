@@ -39,7 +39,7 @@ public class LedgerServiceBean implements LedgerService {
         }
 
         final var baseSlug = slugService.slugify(request.name());
-        final var slug = SlugService.uniqueSlug(baseSlug, s -> ledgerRepository.existsBySlug(userId, s));
+        final var slug = slugService.uniqueSlug(baseSlug, s -> ledgerRepository.existsBySlug(userId, s));
 
         final var ledger = new Ledger(
                 UuidCreator.getTimeOrderedEpoch().toString(),

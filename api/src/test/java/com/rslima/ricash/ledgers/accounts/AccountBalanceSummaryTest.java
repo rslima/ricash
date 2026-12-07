@@ -2,6 +2,7 @@ package com.rslima.ricash.ledgers.accounts;
 
 import com.rslima.ricash.TestRicashApplication;
 import com.rslima.ricash.ledgers.LedgerJdbcRepository;
+import com.rslima.ricash.sql.SqlFiles;
 import com.rslima.ricash.testsupport.DbFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,14 +33,17 @@ class AccountBalanceSummaryTest {
     @Autowired
     private JdbcClient jdbcClient;
 
+    @Autowired
+    private SqlFiles sqlFiles;
+
     private AccountJdbcRepository accountRepository;
     private LedgerJdbcRepository ledgerRepository;
     private DbFixtures fixtures;
 
     @BeforeEach
     void setUp() {
-        accountRepository = new AccountJdbcRepository(jdbcClient);
-        ledgerRepository = new LedgerJdbcRepository(jdbcClient);
+        accountRepository = new AccountJdbcRepository(jdbcClient, sqlFiles);
+        ledgerRepository = new LedgerJdbcRepository(jdbcClient, sqlFiles);
         fixtures = new DbFixtures(jdbcClient);
 
         fixtures.cleanAll();

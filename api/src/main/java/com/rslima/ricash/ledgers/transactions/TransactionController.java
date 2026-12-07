@@ -1,9 +1,10 @@
 package com.rslima.ricash.ledgers.transactions;
 
-import java.util.List;
 import com.rslima.ricash.ledgers.DateRanges;
+import com.rslima.ricash.web.AuthenticatedUser;
 import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
+import java.util.List;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +25,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import static com.rslima.ricash.web.AuthenticatedUser.userId;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
@@ -37,6 +37,10 @@ public class TransactionController {
 
     private final TransactionService transactionService;
     private final TransactionMapper transactionMapper;
+    private final AuthenticatedUser authenticatedUser;
+    private final Pages pages;
+    private final PagedModels pagedModels;
+    private final DateRanges dateRanges;
 
     @GetMapping
     public PagedModel<EntityModel<TransactionResource>> listTransactions(
@@ -49,26 +53,26 @@ public class TransactionController {
             @RequestParam(name = "year", required = false) Integer year,
             @RequestParam(name = "month", required = false) Integer month) {
 
-        final var pageable = Pages.of(page, size);
+        final var pageable = pages.of(page, size);
         Page<EntityModel<TransactionResource>> transactionResources;
 
         if (accountId != null && !accountId.isBlank() && year != null && month != null) {
             // Drill-down from the monthly report: all transactions in the
             // category and its subcategories for the given month.
-            transactionResources = transactionService.listCategoryTransactions(userId(principal), ledgerSlug, accountId, year, month, pageable)
+            transactionResources = transactionService.listCategoryTransactions(authenticatedUser.userId(principal), ledgerSlug, accountId, year, month, pageable)
                     .map(transaction -> toEntityModel(transaction, ledgerSlug, principal));
         } else if (accountId != null && !accountId.isBlank()) {
-            transactionResources = transactionService.listAccountTransactions(userId(principal), ledgerSlug, accountId, pageable)
+            transactionResources = transactionService.listAccountTransactions(authenticatedUser.userId(principal), ledgerSlug, accountId, pageable)
                     .map(transaction -> toEntityModel(transaction, ledgerSlug, principal));
         } else if (description != null && !description.isBlank()) {
-            transactionResources = transactionService.searchByDescription(userId(principal), ledgerSlug, description, pageable)
+            transactionResources = transactionService.searchByDescription(authenticatedUser.userId(principal), ledgerSlug, description, pageable)
                     .map(transaction -> toEntityModel(transaction, ledgerSlug, principal));
         } else {
-            transactionResources = transactionService.listLedgerTransactions(userId(principal), ledgerSlug, pageable)
+            transactionResources = transactionService.listLedgerTransactions(authenticatedUser.userId(principal), ledgerSlug, pageable)
                     .map(transaction -> toEntityModel(transaction, ledgerSlug, principal));
         }
 
-        return PagedModels.toPagedModel(transactionResources,
+        return pagedModels.toPagedModel(transactionResources,
                 p -> methodOn(TransactionController.class)
                         .listTransactions(ledgerSlug, principal, p, pageable.getPageSize(), accountId, description, year, month));
     }
@@ -77,7 +81,7 @@ public class TransactionController {
     public List<String> getDistinctDescriptions(
             @PathVariable String ledgerSlug,
             JwtAuthenticationToken principal) {
-        return transactionService.getDistinctDescriptions(userId(principal), ledgerSlug);
+        return transactionService.getDistinctDescriptions(authenticatedUser.userId(principal), ledgerSlug);
     }
 
     @GetMapping("/templates")
@@ -85,7 +89,7 @@ public class TransactionController {
             @PathVariable String ledgerSlug,
             JwtAuthenticationToken principal) {
         List<EntityModel<TransactionResource>> resources = transactionService
-                .getTransactionTemplates(userId(principal), ledgerSlug)
+                .getTransactionTemplates(authenticatedUser.userId(principal), ledgerSlug)
                 .stream()
                 .map(transaction -> toEntityModel(transaction, ledgerSlug, principal))
                 .toList();
@@ -99,9 +103,9 @@ public class TransactionController {
             @RequestParam int month,
             JwtAuthenticationToken principal) {
 
-        var report = transactionService.getMonthlyReport(userId(principal), ledgerSlug, year, month);
+        var report = transactionService.getMonthlyReport(authenticatedUser.userId(principal), ledgerSlug, year, month);
         var resource = new MonthlyReportResource(
-                DateRanges.periodId(year, month),
+                dateRanges.periodId(year, month),
                 report.year(),
                 report.month(),
                 report.incomeByCurrency(),
@@ -117,9 +121,9 @@ public class TransactionController {
             @RequestParam int month,
             JwtAuthenticationToken principal) {
 
-        var breakdown = transactionService.getMonthlyExpenseBreakdown(userId(principal), ledgerSlug, year, month);
+        var breakdown = transactionService.getMonthlyExpenseBreakdown(authenticatedUser.userId(principal), ledgerSlug, year, month);
         var resource = new MonthlyExpenseBreakdownResource(
-                DateRanges.periodId(year, month),
+                dateRanges.periodId(year, month),
                 breakdown.year(),
                 breakdown.month(),
                 breakdown.expensesByAccountId()
@@ -134,9 +138,9 @@ public class TransactionController {
             @RequestParam int month,
             JwtAuthenticationToken principal) {
 
-        var breakdown = transactionService.getMonthlyIncomeBreakdown(userId(principal), ledgerSlug, year, month);
+        var breakdown = transactionService.getMonthlyIncomeBreakdown(authenticatedUser.userId(principal), ledgerSlug, year, month);
         var resource = new MonthlyIncomeBreakdownResource(
-                DateRanges.periodId(year, month),
+                dateRanges.periodId(year, month),
                 breakdown.year(),
                 breakdown.month(),
                 breakdown.incomeByAccountId()
@@ -154,12 +158,12 @@ public class TransactionController {
             @RequestParam(name = "page[number]", required = false, defaultValue = "0") int page,
             @RequestParam(name = "page[size]", required = false, defaultValue = "200") int size) {
 
-        final var pageable = Pages.of(page, size);
+        final var pageable = pages.of(page, size);
         Page<EntityModel<CategoryTransactionResource>> resources = transactionService
-                .listCategoryTransactionAmounts(userId(principal), ledgerSlug, accountId, year, month, pageable)
+                .listCategoryTransactionAmounts(authenticatedUser.userId(principal), ledgerSlug, accountId, year, month, pageable)
                 .map(transaction -> EntityModel.of(toCategoryResource(transaction)));
 
-        return PagedModels.toPagedModel(resources,
+        return pagedModels.toPagedModel(resources,
                 p -> methodOn(TransactionController.class).listCategoryTransactionAmounts(ledgerSlug, principal, accountId, year, month, p, pageable.getPageSize()));
     }
 
@@ -169,7 +173,7 @@ public class TransactionController {
             @PathVariable String transactionId,
             JwtAuthenticationToken principal) {
 
-        final var transaction = transactionService.find(userId(principal), ledgerSlug, transactionId)
+        final var transaction = transactionService.find(authenticatedUser.userId(principal), ledgerSlug, transactionId)
                 .orElseThrow(() -> new TransactionNotFoundException(transactionId));
 
         return toEntityModel(transaction, ledgerSlug, principal);
@@ -181,7 +185,7 @@ public class TransactionController {
             JwtAuthenticationToken principal,
             @Valid @RequestBody CreateTransactionRequest request) {
 
-        Transaction created = transactionService.create(userId(principal), ledgerSlug, request);
+        Transaction created = transactionService.create(authenticatedUser.userId(principal), ledgerSlug, request);
         EntityModel<TransactionResource> entityModel = toEntityModel(created, ledgerSlug, principal);
 
         return ResponseEntity
@@ -197,7 +201,7 @@ public class TransactionController {
             JwtAuthenticationToken principal,
             @Valid @RequestBody UpdateTransactionRequest request) {
 
-        Transaction updated = transactionService.update(userId(principal), ledgerSlug, transactionId, request);
+        Transaction updated = transactionService.update(authenticatedUser.userId(principal), ledgerSlug, transactionId, request);
         return toEntityModel(updated, ledgerSlug, principal);
     }
 
@@ -207,7 +211,7 @@ public class TransactionController {
             @PathVariable String transactionId,
             JwtAuthenticationToken principal) {
 
-        transactionService.delete(userId(principal), ledgerSlug, transactionId);
+        transactionService.delete(authenticatedUser.userId(principal), ledgerSlug, transactionId);
         return ResponseEntity.noContent().build();
     }
 

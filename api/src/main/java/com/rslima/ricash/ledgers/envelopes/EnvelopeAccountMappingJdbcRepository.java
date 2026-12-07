@@ -13,20 +13,15 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Slf4j
 public class EnvelopeAccountMappingJdbcRepository implements EnvelopeAccountMappingRepository {
-    private static final String FIND_BY_ENVELOPE_ID = SqlFiles.load("envelope-account-mappings/find-by-envelope-id.sql");
-    private static final String DELETE_BY_ENVELOPE_ID = SqlFiles.load("envelope-account-mappings/delete-by-envelope-id.sql");
-    private static final String DELETE_BY_ACCOUNT_ID = SqlFiles.load("envelope-account-mappings/delete-by-account-id.sql");
-    private static final String INSERT = SqlFiles.load("envelope-account-mappings/insert.sql");
-    private static final String FIND_ALL_MAPPINGS_FOR_LEDGER = SqlFiles.load("envelope-account-mappings/find-all-mappings-for-ledger.sql");
-
     private final JdbcClient jdbcClient;
+    private final SqlFiles sqlFiles;
 
     record DBMapping(String id, String envelopeId, String accountId) {
     }
 
     @Override
     public List<EnvelopeAccountMapping> findByEnvelopeId(String envelopeId) {
-        return jdbcClient.sql(FIND_BY_ENVELOPE_ID)
+        return jdbcClient.sql(sqlFiles.load("envelope-account-mappings/find-by-envelope-id.sql"))
                 .param("envelopeId", envelopeId)
                 .query(DBMapping.class)
                 .list()
@@ -38,14 +33,14 @@ public class EnvelopeAccountMappingJdbcRepository implements EnvelopeAccountMapp
     @Override
     public void setMappingsForEnvelope(String envelopeId, List<String> accountIds) {
         // First, remove existing mappings for this envelope
-        jdbcClient.sql(DELETE_BY_ENVELOPE_ID)
+        jdbcClient.sql(sqlFiles.load("envelope-account-mappings/delete-by-envelope-id.sql"))
                 .param("envelopeId", envelopeId)
                 .update();
 
         // Also remove any mappings for these accounts (since each account can only map to one envelope)
         if (!accountIds.isEmpty()) {
             for (String accountId : accountIds) {
-                jdbcClient.sql(DELETE_BY_ACCOUNT_ID)
+                jdbcClient.sql(sqlFiles.load("envelope-account-mappings/delete-by-account-id.sql"))
                         .param("accountId", accountId)
                         .update();
             }
@@ -54,7 +49,7 @@ public class EnvelopeAccountMappingJdbcRepository implements EnvelopeAccountMapp
         // Insert new mappings
         for (String accountId : accountIds) {
             var id = UuidCreator.getTimeOrderedEpoch().toString();
-            jdbcClient.sql(INSERT)
+            jdbcClient.sql(sqlFiles.load("envelope-account-mappings/insert.sql"))
                     .param("id", id)
                     .param("envelopeId", envelopeId)
                     .param("accountId", accountId)
@@ -64,14 +59,14 @@ public class EnvelopeAccountMappingJdbcRepository implements EnvelopeAccountMapp
 
     @Override
     public void deleteByEnvelopeId(String envelopeId) {
-        jdbcClient.sql(DELETE_BY_ENVELOPE_ID)
+        jdbcClient.sql(sqlFiles.load("envelope-account-mappings/delete-by-envelope-id.sql"))
                 .param("envelopeId", envelopeId)
                 .update();
     }
 
     @Override
     public Map<String, String> findAllMappingsForLedger(String ledgerId) {
-        var mappings = jdbcClient.sql(FIND_ALL_MAPPINGS_FOR_LEDGER)
+        var mappings = jdbcClient.sql(sqlFiles.load("envelope-account-mappings/find-all-mappings-for-ledger.sql"))
                 .param("ledgerId", ledgerId)
                 .query(DBMapping.class)
                 .list();

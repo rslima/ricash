@@ -23,7 +23,7 @@ public class SlugService {
      * otherwise probes {@code baseSlug-1}, {@code baseSlug-2}, ... until a
      * free slug is found.
      */
-    public static String uniqueSlug(String baseSlug, Predicate<String> exists) {
+    public String uniqueSlug(String baseSlug, Predicate<String> exists) {
         String slug = baseSlug;
         int counter = 1;
 

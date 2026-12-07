@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.envelopes;
 
+import com.rslima.ricash.web.AuthenticatedUser;
 import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
 import jakarta.validation.Valid;
@@ -22,7 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 
-import static com.rslima.ricash.web.AuthenticatedUser.userId;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
@@ -35,6 +35,9 @@ public class EnvelopeController {
 
     private final EnvelopeService envelopeService;
     private final EnvelopeMapper envelopeMapper;
+    private final AuthenticatedUser authenticatedUser;
+    private final Pages pages;
+    private final PagedModels pagedModels;
 
     @GetMapping
     public PagedModel<EntityModel<EnvelopeResource>> listEnvelopes(
@@ -43,11 +46,11 @@ public class EnvelopeController {
             @RequestParam(name = "page[number]", required = false, defaultValue = "0") int page,
             @RequestParam(name = "page[size]", required = false, defaultValue = "20") int size) {
 
-        final var pageable = Pages.of(page, size);
-        var envelopeResources = envelopeService.listLedgerEnvelopes(userId(principal), ledgerSlug, pageable)
+        final var pageable = pages.of(page, size);
+        var envelopeResources = envelopeService.listLedgerEnvelopes(authenticatedUser.userId(principal), ledgerSlug, pageable)
                 .map(envelope -> toEntityModel(ledgerSlug, envelope, principal));
 
-        return PagedModels.toPagedModel(envelopeResources,
+        return pagedModels.toPagedModel(envelopeResources,
                 p -> methodOn(EnvelopeController.class).listEnvelopes(ledgerSlug, principal, p, pageable.getPageSize()));
     }
 
@@ -57,7 +60,7 @@ public class EnvelopeController {
             @PathVariable String envelopeId,
             JwtAuthenticationToken principal) {
 
-        final var envelope = envelopeService.find(userId(principal), ledgerSlug, envelopeId)
+        final var envelope = envelopeService.find(authenticatedUser.userId(principal), ledgerSlug, envelopeId)
                 .orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
 
         return toEntityModel(ledgerSlug, envelope, principal);
@@ -69,7 +72,7 @@ public class EnvelopeController {
             JwtAuthenticationToken principal,
             @Valid @RequestBody CreateEnvelopeRequest request) {
 
-        Envelope createdEnvelope = envelopeService.create(userId(principal), ledgerSlug, request);
+        Envelope createdEnvelope = envelopeService.create(authenticatedUser.userId(principal), ledgerSlug, request);
         EntityModel<EnvelopeResource> entityModel = toEntityModel(ledgerSlug, createdEnvelope, principal);
 
         return ResponseEntity
@@ -84,7 +87,7 @@ public class EnvelopeController {
             JwtAuthenticationToken principal,
             @Valid @RequestBody UpdateEnvelopeRequest request) {
 
-        Envelope updatedEnvelope = envelopeService.update(userId(principal), ledgerSlug, envelopeId, request);
+        Envelope updatedEnvelope = envelopeService.update(authenticatedUser.userId(principal), ledgerSlug, envelopeId, request);
         return toEntityModel(ledgerSlug, updatedEnvelope, principal);
     }
 
@@ -94,7 +97,7 @@ public class EnvelopeController {
             @PathVariable String envelopeId,
             JwtAuthenticationToken principal) {
 
-        envelopeService.delete(userId(principal), ledgerSlug, envelopeId);
+        envelopeService.delete(authenticatedUser.userId(principal), ledgerSlug, envelopeId);
         return ResponseEntity.noContent().build();
     }
 
@@ -105,7 +108,7 @@ public class EnvelopeController {
             JwtAuthenticationToken principal,
             @Valid @RequestBody AllocateEnvelopeRequest request) {
 
-        EnvelopeAllocation allocation = envelopeService.allocate(userId(principal), ledgerSlug, envelopeId, request);
+        EnvelopeAllocation allocation = envelopeService.allocate(authenticatedUser.userId(principal), ledgerSlug, envelopeId, request);
         EnvelopeAllocationResource resource = envelopeMapper.toResource(allocation);
         EntityModel<EnvelopeAllocationResource> entityModel = EntityModel.of(resource);
 
@@ -122,7 +125,7 @@ public class EnvelopeController {
             @RequestParam int month,
             JwtAuthenticationToken principal) {
 
-        EnvelopeBalance balance = envelopeService.getBalance(userId(principal), ledgerSlug, envelopeId, year, month);
+        EnvelopeBalance balance = envelopeService.getBalance(authenticatedUser.userId(principal), ledgerSlug, envelopeId, year, month);
         EnvelopeBalanceResource resource = envelopeMapper.toResource(balance);
         return EntityModel.of(resource);
     }
@@ -133,7 +136,7 @@ public class EnvelopeController {
             @PathVariable String envelopeId,
             JwtAuthenticationToken principal) {
 
-        List<String> accountIds = envelopeService.getEnvelopeAccounts(userId(principal), ledgerSlug, envelopeId);
+        List<String> accountIds = envelopeService.getEnvelopeAccounts(authenticatedUser.userId(principal), ledgerSlug, envelopeId);
         return ResponseEntity.ok(Map.of("accountIds", accountIds));
     }
 
@@ -144,7 +147,7 @@ public class EnvelopeController {
             JwtAuthenticationToken principal,
             @RequestBody List<String> accountIds) {
 
-        envelopeService.setEnvelopeAccounts(userId(principal), ledgerSlug, envelopeId, accountIds);
+        envelopeService.setEnvelopeAccounts(authenticatedUser.userId(principal), ledgerSlug, envelopeId, accountIds);
         return ResponseEntity.ok(Map.of("accountIds", accountIds));
     }
 

@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.instruments;
 
+import com.rslima.ricash.web.AuthenticatedUser;
 import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
 import jakarta.validation.Valid;
@@ -19,7 +20,6 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.rslima.ricash.web.AuthenticatedUser.userId;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 
@@ -32,6 +32,9 @@ public class InstrumentPriceController {
     private final InstrumentPriceService instrumentPriceService;
     private final InstrumentService instrumentService;
     private final InstrumentPriceMapper instrumentPriceMapper;
+    private final AuthenticatedUser authenticatedUser;
+    private final Pages pages;
+    private final PagedModels pagedModels;
 
     @GetMapping
     public PagedModel<EntityModel<InstrumentPriceResource>> listPrices(
@@ -41,8 +44,8 @@ public class InstrumentPriceController {
             @RequestParam(name = "page[size]", required = false, defaultValue = "50") int size,
             @RequestParam(name = "instrumentId", required = false) String instrumentId) {
 
-        final var userId = userId(principal);
-        final var pageable = Pages.of(page, size);
+        final var userId = authenticatedUser.userId(principal);
+        final var pageable = pages.of(page, size);
 
         // Load instruments for symbol lookup
         Map<String, Instrument> instrumentMap = instrumentService.listAllByLedger(userId, ledgerSlug).stream()
@@ -58,7 +61,7 @@ public class InstrumentPriceController {
                     .map(price -> toEntityModel(price, instrumentMap.get(price.instrumentId()), ledgerSlug, principal));
         }
 
-        return PagedModels.toPagedModel(priceResources,
+        return pagedModels.toPagedModel(priceResources,
                 p -> methodOn(InstrumentPriceController.class).listPrices(ledgerSlug, principal, p, pageable.getPageSize(), instrumentId));
     }
 
@@ -69,7 +72,7 @@ public class InstrumentPriceController {
             JwtAuthenticationToken principal,
             @Valid @RequestBody CreateInstrumentPriceRequest request) {
 
-        final var userId = userId(principal);
+        final var userId = authenticatedUser.userId(principal);
 
         Instrument instrument = instrumentService.find(userId, ledgerSlug, request.instrumentId())
                 .orElseThrow(() -> new InstrumentNotFoundException(request.instrumentId()));
@@ -93,7 +96,7 @@ public class InstrumentPriceController {
             JwtAuthenticationToken principal,
             @Valid @RequestBody FetchInstrumentPricesRequest request) {
 
-        final var userId = userId(principal);
+        final var userId = authenticatedUser.userId(principal);
 
         Instrument instrument = instrumentService.find(userId, ledgerSlug, request.instrumentId())
                 .orElseThrow(() -> new InstrumentNotFoundException(request.instrumentId()));
@@ -113,7 +116,7 @@ public class InstrumentPriceController {
             @PathVariable String priceId,
             JwtAuthenticationToken principal) {
 
-        instrumentPriceService.delete(userId(principal), ledgerSlug, priceId);
+        instrumentPriceService.delete(authenticatedUser.userId(principal), ledgerSlug, priceId);
         return ResponseEntity.noContent().build();
     }
 

@@ -1,34 +1,63 @@
 package com.rslima.ricash.sql;
 
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.stereotype.Component;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
- * Loads the SQL the JDBC repositories run from {@code src/main/resources/sql/}.
+ * The SQL the JDBC repositories run, read once at startup from every
+ * {@code *.sql} file under {@code src/main/resources/sql/}.
  *
  * <p>Each file holds one complete statement using JdbcClient named parameters
  * ({@code :ledgerId}), so it can be opened and run as-is in a database console.
- * Repositories load their files into {@code static final} constants, so a
- * missing file fails the application at startup rather than on first use.
+ * Statements are looked up by their path relative to {@code sql/}, e.g.
+ * {@code accounts/find-by-id.sql}.
  */
-public final class SqlFiles {
+@Component
+@Slf4j
+public class SqlFiles {
 
-    private static final String ROOT = "sql/";
+    private static final String ROOT = "classpath:sql/";
 
-    private SqlFiles() {
+    private final Map<String, String> statements;
+
+    public SqlFiles() {
+        final var resolver = new PathMatchingResourcePatternResolver(SqlFiles.class.getClassLoader());
+        try {
+            // Keys are each file's URL minus the root directory's URL, which
+            // works the same for a directory, a plain jar and a nested jar.
+            final var root = resolver.getResource(ROOT).getURL().toString();
+            final var loaded = new HashMap<String, String>();
+            for (var resource : resolver.getResources(ROOT + "**/*.sql")) {
+                final var url = resource.getURL().toString();
+                if (!url.startsWith(root)) {
+                    throw new IllegalStateException("SQL file " + url + " is not under " + root);
+                }
+                loaded.put(url.substring(root.length()), resource.getContentAsString(StandardCharsets.UTF_8));
+            }
+            if (loaded.isEmpty()) {
+                throw new IllegalStateException("No SQL files found under " + root);
+            }
+            statements = Map.copyOf(loaded);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot read the SQL files under " + ROOT, e);
+        }
+        log.info("Loaded {} SQL files", statements.size());
     }
 
-    /** Returns the statement stored in {@code sql/<path>} on the classpath. */
-    public static String load(String path) {
-        try (var in = SqlFiles.class.getClassLoader().getResourceAsStream(ROOT + path)) {
-            if (in == null) {
-                throw new IllegalStateException("SQL file not found on the classpath: " + ROOT + path);
-            }
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Cannot read SQL file " + ROOT + path, e);
+    /** Returns the statement stored in {@code sql/<path>}. */
+    public String load(String path) {
+        final var sql = statements.get(path);
+        if (sql == null) {
+            throw new IllegalStateException("No SQL file sql/" + path);
         }
+        return sql;
     }
 
     /**
@@ -37,7 +66,7 @@ public final class SqlFiles {
      * the file runnable on its own (unfiltered). Fails if the marker is gone,
      * so an edited file cannot silently drop the predicates.
      */
-    public static String splice(String sql, String marker, String predicates) {
+    public String splice(String sql, String marker, String predicates) {
         if (!sql.contains(marker)) {
             throw new IllegalStateException("SQL statement has no " + marker + " marker");
         }

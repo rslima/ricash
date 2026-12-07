@@ -218,7 +218,7 @@ class OfxTransactionExporterTest {
     private static String ofx(List<Account> accounts, Map<String, List<TransactionExportRow>> rowsByAccountId,
                               LocalDate from, LocalDate to, Map<String, BigDecimal> balances) {
         return new String(
-                OfxTransactionExporter.generate(accounts, rowsByAccountId, from, to, balances, NOW),
+                new OfxTransactionExporter().generate(accounts, rowsByAccountId, from, to, balances, NOW),
                 StandardCharsets.UTF_8);
     }
 

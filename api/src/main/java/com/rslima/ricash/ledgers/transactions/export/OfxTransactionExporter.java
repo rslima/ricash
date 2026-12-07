@@ -41,14 +41,11 @@ import java.util.UUID;
  *       {@code CCSTMTRS} message set) from other liabilities.</li>
  * </ul>
  */
-public final class OfxTransactionExporter {
+public class OfxTransactionExporter {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.BASIC_ISO_DATE;
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final String CRLF = "\r\n";
-
-    private OfxTransactionExporter() {
-    }
 
     /**
      * @param statementAccounts accounts to emit one statement each for
@@ -58,12 +55,12 @@ public final class OfxTransactionExporter {
      * @param balancesByAccountId as-of balances (debits minus credits) for {@code LEDGERBAL}
      * @param now               generation time, injected for deterministic output
      */
-    public static byte[] generate(List<Account> statementAccounts,
-                                  Map<String, List<TransactionExportRow>> rowsByAccountId,
-                                  LocalDate from,
-                                  LocalDate to,
-                                  Map<String, BigDecimal> balancesByAccountId,
-                                  Instant now) {
+    public byte[] generate(List<Account> statementAccounts,
+                           Map<String, List<TransactionExportRow>> rowsByAccountId,
+                           LocalDate from,
+                           LocalDate to,
+                           Map<String, BigDecimal> balancesByAccountId,
+                           Instant now) {
         final var today = LocalDate.ofInstant(now, ZoneOffset.UTC);
         final var ofx = new StringBuilder();
 

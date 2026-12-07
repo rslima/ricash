@@ -28,6 +28,8 @@ public class TransactionExportServiceBean implements TransactionExportService {
 
     private final TransactionRepository transactionRepository;
     private final LedgerAccess ledgerAccess;
+    private final CsvTransactionExporter csvExporter;
+    private final OfxTransactionExporter ofxExporter;
     private final Clock clock;
 
     // REPEATABLE_READ (Postgres snapshot isolation) makes the entry list and
@@ -64,7 +66,7 @@ public class TransactionExportServiceBean implements TransactionExportService {
                 toExclusive);
 
         final var content = switch (format) {
-            case CSV -> CsvTransactionExporter.generate(rows);
+            case CSV -> csvExporter.generate(rows);
             case OFX -> generateOfx(ledger, accountsById, scopeRoot, scope, rows, request, toExclusive);
         };
 
@@ -96,7 +98,7 @@ public class TransactionExportServiceBean implements TransactionExportService {
         final var balances = transactionRepository.getAccountBalancesAsOf(
                 ledger.id(), statementAccounts.stream().map(Account::id).toList(), toExclusive);
 
-        return OfxTransactionExporter.generate(
+        return ofxExporter.generate(
                 statementAccounts, rowsByAccountId, request.from(), request.to(), balances, Instant.now(clock));
     }
 

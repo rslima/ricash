@@ -19,18 +19,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 public class EnvelopeJdbcRepository implements EnvelopeRepository {
-    private static final String LIST_LEDGER_ENVELOPES = SqlFiles.load("envelopes/list-ledger-envelopes.sql");
-    private static final String COUNT_LEDGER_ENVELOPES = SqlFiles.load("envelopes/count-ledger-envelopes.sql");
-    private static final String FIND_ALL_BY_LEDGER = SqlFiles.load("envelopes/find-all-by-ledger.sql");
-    private static final String FIND_BY_ID = SqlFiles.load("envelopes/find-by-id.sql");
-    private static final String FIND_IDS_IN = SqlFiles.load("envelopes/find-ids-in.sql");
-    private static final String CREATE = SqlFiles.load("envelopes/create.sql");
-    private static final String UPDATE = SqlFiles.load("envelopes/update.sql");
-    private static final String FIND_CHILD_ENVELOPE_IDS = SqlFiles.load("envelopes/find-child-envelope-ids.sql");
-    private static final String HAS_TRANSACTION_ENTRIES = SqlFiles.load("envelopes/has-transaction-entries.sql");
-    private static final String DELETE = SqlFiles.load("envelopes/delete.sql");
-
     private final JdbcClient jdbcClient;
+    private final SqlFiles sqlFiles;
 
     record DBEnvelope(String id, String ledgerId, String parentEnvelopeId, String name, String description,
                       String currency, String type, String status, Instant createdAt) {
@@ -38,14 +28,14 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public Page<Envelope> listLedgerEnvelopes(String ledgerId, Pageable pageRequest) {
-        final var dbEnvelopes = jdbcClient.sql(LIST_LEDGER_ENVELOPES)
+        final var dbEnvelopes = jdbcClient.sql(sqlFiles.load("envelopes/list-ledger-envelopes.sql"))
                 .param("ledgerId", ledgerId)
                 .param("offset", pageRequest.getOffset())
                 .param("limit", pageRequest.getPageSize())
                 .query(DBEnvelope.class)
                 .list();
 
-        final var total = jdbcClient.sql(COUNT_LEDGER_ENVELOPES)
+        final var total = jdbcClient.sql(sqlFiles.load("envelopes/count-ledger-envelopes.sql"))
                 .param("ledgerId", ledgerId)
                 .query(Long.class)
                 .single();
@@ -59,7 +49,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public List<Envelope> findAllByLedger(String ledgerId) {
-        return jdbcClient.sql(FIND_ALL_BY_LEDGER)
+        return jdbcClient.sql(sqlFiles.load("envelopes/find-all-by-ledger.sql"))
                 .param("ledgerId", ledgerId)
                 .query(DBEnvelope.class)
                 .list()
@@ -70,7 +60,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public Optional<Envelope> findById(String ledgerId, String envelopeId) {
-        return jdbcClient.sql(FIND_BY_ID)
+        return jdbcClient.sql(sqlFiles.load("envelopes/find-by-id.sql"))
                 .param("ledgerId", ledgerId)
                 .param("envelopeId", envelopeId)
                 .query(DBEnvelope.class)
@@ -83,7 +73,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
         if (envelopeIds.isEmpty()) {
             return Set.of();
         }
-        return Set.copyOf(jdbcClient.sql(FIND_IDS_IN)
+        return Set.copyOf(jdbcClient.sql(sqlFiles.load("envelopes/find-ids-in.sql"))
                 .param("ledgerId", ledgerId)
                 .param("envelopeIds", List.copyOf(envelopeIds))
                 .query(String.class)
@@ -92,7 +82,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public Envelope create(String ledgerId, Envelope envelope) {
-        jdbcClient.sql(CREATE)
+        jdbcClient.sql(sqlFiles.load("envelopes/create.sql"))
                 .param("id", envelope.id())
                 .param("ledgerId", ledgerId)
                 .param("parentEnvelopeId", envelope.parentEnvelopeId())
@@ -109,7 +99,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public Envelope update(String ledgerId, String envelopeId, String name, String description, EnvelopeType type, String currency, EnvelopeStatus status, String parentEnvelopeId) {
-        jdbcClient.sql(UPDATE)
+        jdbcClient.sql(sqlFiles.load("envelopes/update.sql"))
                 .param("ledgerId", ledgerId)
                 .param("envelopeId", envelopeId)
                 .param("name", name)
@@ -125,7 +115,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public List<String> findChildEnvelopeIds(String ledgerId, String envelopeId) {
-        return jdbcClient.sql(FIND_CHILD_ENVELOPE_IDS)
+        return jdbcClient.sql(sqlFiles.load("envelopes/find-child-envelope-ids.sql"))
                 .param("ledgerId", ledgerId)
                 .param("envelopeId", envelopeId)
                 .query(String.class)
@@ -134,7 +124,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public boolean hasTransactionEntries(String envelopeId) {
-        return jdbcClient.sql(HAS_TRANSACTION_ENTRIES)
+        return jdbcClient.sql(sqlFiles.load("envelopes/has-transaction-entries.sql"))
                 .param("envelopeId", envelopeId)
                 .query(Long.class)
                 .single() > 0;
@@ -142,7 +132,7 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
 
     @Override
     public void delete(String ledgerId, String envelopeId) {
-        jdbcClient.sql(DELETE)
+        jdbcClient.sql(sqlFiles.load("envelopes/delete.sql"))
                 .param("ledgerId", ledgerId)
                 .param("envelopeId", envelopeId)
                 .update();

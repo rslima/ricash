@@ -1,5 +1,6 @@
 package com.rslima.ricash.users;
 
+import com.rslima.ricash.sql.SqlFiles;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -8,7 +9,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 public class UserConfiguration {
 
     @Bean
-    public UserRepository userRepository(JdbcClient client) {
-        return new UserJdbcRepository(client);
+    public UserRepository userRepository(JdbcClient client, SqlFiles sqlFiles) {
+        return new UserJdbcRepository(client, sqlFiles);
     }
 }

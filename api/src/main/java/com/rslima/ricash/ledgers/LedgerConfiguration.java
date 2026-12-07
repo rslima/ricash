@@ -34,11 +34,14 @@ import com.rslima.ricash.ledgers.transactions.TransactionJdbcRepository;
 import com.rslima.ricash.ledgers.transactions.TransactionRepository;
 import com.rslima.ricash.ledgers.transactions.TransactionService;
 import com.rslima.ricash.ledgers.transactions.TransactionServiceBean;
+import com.rslima.ricash.ledgers.transactions.export.CsvTransactionExporter;
+import com.rslima.ricash.ledgers.transactions.export.OfxTransactionExporter;
 import com.rslima.ricash.ledgers.transactions.export.TransactionExportService;
 import com.rslima.ricash.ledgers.transactions.export.TransactionExportServiceBean;
 import com.rslima.ricash.users.UserRepository;
 import com.rslima.ricash.configuration.ExchangeRateProviderProperties;
 import com.rslima.ricash.configuration.InstrumentPriceProviderProperties;
+import com.rslima.ricash.sql.SqlFiles;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -66,6 +69,11 @@ public class LedgerConfiguration {
     }
 
     @Bean
+    public DateRanges dateRanges() {
+        return new DateRanges();
+    }
+
+    @Bean
     public LedgerAccess ledgerAccess(LedgerRepository ledgerRepository) {
         return new LedgerAccess(ledgerRepository);
     }
@@ -87,8 +95,8 @@ public class LedgerConfiguration {
     }
 
     @Bean
-    public InstrumentRepository instrumentRepository(JdbcClient jdbcClient) {
-        return new InstrumentJdbcRepository(jdbcClient);
+    public InstrumentRepository instrumentRepository(JdbcClient jdbcClient, SqlFiles sqlFiles) {
+        return new InstrumentJdbcRepository(jdbcClient, sqlFiles);
     }
 
     @Bean
@@ -115,13 +123,13 @@ public class LedgerConfiguration {
     }
 
     @Bean
-    public InstrumentPriceRepository instrumentPriceRepository(JdbcClient jdbcClient) {
-        return new InstrumentPriceJdbcRepository(jdbcClient);
+    public InstrumentPriceRepository instrumentPriceRepository(JdbcClient jdbcClient, SqlFiles sqlFiles) {
+        return new InstrumentPriceJdbcRepository(jdbcClient, sqlFiles);
     }
 
     @Bean
-    public PortfolioRepository portfolioRepository(JdbcClient jdbcClient) {
-        return new PortfolioJdbcRepository(jdbcClient);
+    public PortfolioRepository portfolioRepository(JdbcClient jdbcClient, SqlFiles sqlFiles) {
+        return new PortfolioJdbcRepository(jdbcClient, sqlFiles);
     }
 
     @Bean
@@ -141,8 +149,8 @@ public class LedgerConfiguration {
     }
 
     @Bean
-    public LedgerRepository ledgerRepository(JdbcClient jdbcClient) {
-        return new LedgerJdbcRepository(jdbcClient);
+    public LedgerRepository ledgerRepository(JdbcClient jdbcClient, SqlFiles sqlFiles) {
+        return new LedgerJdbcRepository(jdbcClient, sqlFiles);
     }
 
     @Bean
@@ -152,8 +160,8 @@ public class LedgerConfiguration {
     }
 
     @Bean
-    public AccountRepository accountRepository(JdbcClient jdbcClient) {
-        return new AccountJdbcRepository(jdbcClient);
+    public AccountRepository accountRepository(JdbcClient jdbcClient, SqlFiles sqlFiles) {
+        return new AccountJdbcRepository(jdbcClient, sqlFiles);
     }
 
     @Bean
@@ -171,17 +179,31 @@ public class LedgerConfiguration {
     }
 
     @Bean
-    public TransactionRepository transactionRepository(JdbcClient jdbcClient) {
-        return new TransactionJdbcRepository(jdbcClient);
+    public TransactionRepository transactionRepository(JdbcClient jdbcClient, SqlFiles sqlFiles,
+                                                       DateRanges dateRanges) {
+        return new TransactionJdbcRepository(jdbcClient, sqlFiles, dateRanges);
+    }
+
+    @Bean
+    public CsvTransactionExporter csvTransactionExporter() {
+        return new CsvTransactionExporter();
+    }
+
+    @Bean
+    public OfxTransactionExporter ofxTransactionExporter() {
+        return new OfxTransactionExporter();
     }
 
     @Bean
     public TransactionExportService transactionExportService(
             TransactionRepository transactionRepository,
             LedgerAccess ledgerAccess,
+            CsvTransactionExporter csvTransactionExporter,
+            OfxTransactionExporter ofxTransactionExporter,
             Clock clock
     ) {
-        return new TransactionExportServiceBean(transactionRepository, ledgerAccess, clock);
+        return new TransactionExportServiceBean(transactionRepository, ledgerAccess, csvTransactionExporter,
+                ofxTransactionExporter, clock);
     }
 
     @Bean
@@ -197,8 +219,8 @@ public class LedgerConfiguration {
     }
 
     @Bean
-    public ExchangeRateRepository exchangeRateRepository(JdbcClient jdbcClient) {
-        return new ExchangeRateJdbcRepository(jdbcClient);
+    public ExchangeRateRepository exchangeRateRepository(JdbcClient jdbcClient, SqlFiles sqlFiles) {
+        return new ExchangeRateJdbcRepository(jdbcClient, sqlFiles);
     }
 
     // Envelope beans
@@ -216,17 +238,18 @@ public class LedgerConfiguration {
     }
 
     @Bean
-    public EnvelopeRepository envelopeRepository(JdbcClient jdbcClient) {
-        return new EnvelopeJdbcRepository(jdbcClient);
+    public EnvelopeRepository envelopeRepository(JdbcClient jdbcClient, SqlFiles sqlFiles) {
+        return new EnvelopeJdbcRepository(jdbcClient, sqlFiles);
     }
 
     @Bean
-    public EnvelopeAllocationRepository envelopeAllocationRepository(JdbcClient jdbcClient) {
-        return new EnvelopeAllocationJdbcRepository(jdbcClient);
+    public EnvelopeAllocationRepository envelopeAllocationRepository(JdbcClient jdbcClient, SqlFiles sqlFiles,
+                                                                     DateRanges dateRanges) {
+        return new EnvelopeAllocationJdbcRepository(jdbcClient, sqlFiles, dateRanges);
     }
 
     @Bean
-    public EnvelopeAccountMappingRepository envelopeAccountMappingRepository(JdbcClient jdbcClient) {
-        return new EnvelopeAccountMappingJdbcRepository(jdbcClient);
+    public EnvelopeAccountMappingRepository envelopeAccountMappingRepository(JdbcClient jdbcClient, SqlFiles sqlFiles) {
+        return new EnvelopeAccountMappingJdbcRepository(jdbcClient, sqlFiles);
     }
 }

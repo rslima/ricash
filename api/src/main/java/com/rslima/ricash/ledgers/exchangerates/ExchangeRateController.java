@@ -22,6 +22,8 @@ public class ExchangeRateController {
 
     private final ExchangeRateMapper exchangeRateMapper;
     private final ExchangeRateService exchangeRateService;
+    private final Pages pages;
+    private final PagedModels pagedModels;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -65,12 +67,12 @@ public class ExchangeRateController {
             @RequestParam(name = "page[number]", required = false, defaultValue = "0") int page,
             @RequestParam(name = "page[size]", required = false, defaultValue = "20") int size) {
 
-        final var pageable = Pages.of(page, size);
+        final var pageable = pages.of(page, size);
         var exchangeRates = exchangeRateService.listRates(pageable)
                 .map(exchangeRateMapper::toResource)
                 .map(this::toEntityModel);
 
-        return PagedModels.toPagedModel(exchangeRates,
+        return pagedModels.toPagedModel(exchangeRates,
                 p -> methodOn(ExchangeRateController.class).listExchangeRates(principal, p, pageable.getPageSize()));
     }
 

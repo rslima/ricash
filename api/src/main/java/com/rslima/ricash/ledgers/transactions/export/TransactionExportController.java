@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.transactions.export;
 
+import com.rslima.ricash.web.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
@@ -15,7 +16,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 
-import static com.rslima.ricash.web.AuthenticatedUser.userId;
 
 /**
  * File download of a ledger's transactions. Kept out of TransactionController
@@ -29,6 +29,7 @@ import static com.rslima.ricash.web.AuthenticatedUser.userId;
 public class TransactionExportController {
 
     private final TransactionExportService transactionExportService;
+    private final AuthenticatedUser authenticatedUser;
 
     @GetMapping
     public ResponseEntity<byte[]> exportTransactions(
@@ -40,7 +41,7 @@ public class TransactionExportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
 
-        final var file = transactionExportService.export(userId(principal), ledgerSlug,
+        final var file = transactionExportService.export(authenticatedUser.userId(principal), ledgerSlug,
                 new ExportRequest(format, accountId, includeChildren, from, to));
 
         return ResponseEntity.ok()

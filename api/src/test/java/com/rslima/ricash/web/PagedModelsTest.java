@@ -15,6 +15,8 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 
 class PagedModelsTest {
 
+    private final PagedModels pagedModels = new PagedModels();
+
     // Any controller-shaped class works for methodOn; a tiny fake keeps the test local.
     @org.springframework.web.bind.annotation.RequestMapping("/fake")
     static class FakeController {
@@ -44,7 +46,7 @@ class PagedModelsTest {
         withRequestContext(() -> {
             var page = new PageImpl<>(List.of(EntityModel.of("a")), PageRequest.of(1, 5), 15);
 
-            var model = PagedModels.toPagedModel(page, this::invocation);
+            var model = pagedModels.toPagedModel(page, this::invocation);
 
             assertThat(model.getMetadata().getSize()).isEqualTo(5);
             assertThat(model.getMetadata().getNumber()).isEqualTo(1);
@@ -63,7 +65,7 @@ class PagedModelsTest {
         withRequestContext(() -> {
             var page = new PageImpl<>(List.of(EntityModel.of("a")), PageRequest.of(0, 5), 1);
 
-            var model = PagedModels.toPagedModel(page, this::invocation);
+            var model = pagedModels.toPagedModel(page, this::invocation);
 
             assertThat(model.getLinks().stream().map(l -> l.getRel().value()))
                     .containsExactlyInAnyOrder("self", "first", "last");
@@ -75,7 +77,7 @@ class PagedModelsTest {
         withRequestContext(() -> {
             var page = new PageImpl<>(List.<EntityModel<String>>of(), PageRequest.of(0, 5), 0);
 
-            var model = PagedModels.toPagedModel(page, this::invocation);
+            var model = pagedModels.toPagedModel(page, this::invocation);
 
             assertThat(model.getLinks().stream().map(l -> l.getRel().value()))
                     .containsExactlyInAnyOrder("self", "first");

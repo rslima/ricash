@@ -57,7 +57,8 @@ class TransactionExportServiceBeanTest {
 
     @BeforeEach
     void setUp() {
-        exportService = new TransactionExportServiceBean(transactionRepository, new LedgerAccess(ledgerRepository), CLOCK);
+        exportService = new TransactionExportServiceBean(transactionRepository, new LedgerAccess(ledgerRepository),
+                new CsvTransactionExporter(), new OfxTransactionExporter(), CLOCK);
     }
 
     @Test

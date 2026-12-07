@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.transactions;
 
+import com.rslima.ricash.ledgers.DateRanges;
 import com.rslima.ricash.ledgers.MonetaryAmount;
 import com.rslima.ricash.sql.SqlFiles;
 
@@ -25,8 +26,6 @@ import java.util.Optional;
 
 import java.util.LinkedHashMap;
 
-import static com.rslima.ricash.ledgers.DateRanges.monthEnd;
-import static com.rslima.ricash.ledgers.DateRanges.monthStart;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
@@ -34,34 +33,13 @@ import static java.util.stream.Collectors.toMap;
 @RequiredArgsConstructor
 @Slf4j
 public class TransactionJdbcRepository implements TransactionRepository {
-    private static final String LIST_LEDGER_TRANSACTIONS = SqlFiles.load("transactions/list-ledger-transactions.sql");
-    private static final String COUNT_LEDGER_TRANSACTIONS = SqlFiles.load("transactions/count-ledger-transactions.sql");
-    private static final String SEARCH_BY_DESCRIPTION = SqlFiles.load("transactions/search-by-description.sql");
-    private static final String COUNT_BY_DESCRIPTION = SqlFiles.load("transactions/count-by-description.sql");
-    private static final String LIST_ACCOUNT_TRANSACTIONS = SqlFiles.load("transactions/list-account-transactions.sql");
-    private static final String COUNT_ACCOUNT_TRANSACTIONS = SqlFiles.load("transactions/count-account-transactions.sql");
-    private static final String LIST_CATEGORY_TRANSACTIONS = SqlFiles.load("transactions/list-category-transactions.sql");
-    private static final String COUNT_CATEGORY_TRANSACTIONS = SqlFiles.load("transactions/count-category-transactions.sql");
-    private static final String FIND_CATEGORY_ROOT_ACCOUNT = SqlFiles.load("transactions/find-category-root-account.sql");
-    private static final String LIST_CATEGORY_TRANSACTION_AMOUNTS = SqlFiles.load("transactions/list-category-transaction-amounts.sql");
-    private static final String FIND_BY_ID = SqlFiles.load("transactions/find-by-id.sql");
-    private static final String CREATE = SqlFiles.load("transactions/create.sql");
-    private static final String UPDATE = SqlFiles.load("transactions/update.sql");
-    private static final String INSERT_ENTRY = SqlFiles.load("transactions/insert-entry.sql");
-    private static final String DELETE = SqlFiles.load("transactions/delete.sql");
-    private static final String DELETE_ENTRIES = SqlFiles.load("transactions/delete-entries.sql");
-    private static final String LIST_ENTRIES_FOR_EXPORT = SqlFiles.load("transactions/list-entries-for-export.sql");
-    private static final String GET_ACCOUNT_BALANCES_AS_OF = SqlFiles.load("transactions/get-account-balances-as-of.sql");
-    private static final String FIND_DISTINCT_DESCRIPTIONS = SqlFiles.load("transactions/find-distinct-descriptions.sql");
-    private static final String FIND_TRANSACTION_TEMPLATES = SqlFiles.load("transactions/find-transaction-templates.sql");
-    private static final String GET_MONTHLY_REPORT = SqlFiles.load("transactions/get-monthly-report.sql");
-    private static final String GET_MONTHLY_EXPENSE_BREAKDOWN = SqlFiles.load("transactions/get-monthly-expense-breakdown.sql");
-    private static final String GET_MONTHLY_INCOME_BREAKDOWN = SqlFiles.load("transactions/get-monthly-income-breakdown.sql");
 
     /** Comment in the export and balance queries where the optional predicates are spliced in. */
     private static final String OPTIONAL_FILTERS = "/* optional filters */";
 
     private final JdbcClient jdbcClient;
+    private final SqlFiles sqlFiles;
+    private final DateRanges dateRanges;
 
     record DBTransaction(String id, String ledgerId, LocalDate date, String description, Instant createdAt) {}
 
@@ -74,14 +52,14 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public Page<Transaction> listLedgerTransactions(String ledgerId, Pageable pageRequest) {
-        final var results = jdbcClient.sql(LIST_LEDGER_TRANSACTIONS)
+        final var results = jdbcClient.sql(sqlFiles.load("transactions/list-ledger-transactions.sql"))
                 .param("ledgerId", ledgerId)
                 .param("offset", pageRequest.getOffset())
                 .param("limit", pageRequest.getPageSize())
                 .query(DBTransactionWithEntry.class)
                 .list();
 
-        final var total = jdbcClient.sql(COUNT_LEDGER_TRANSACTIONS)
+        final var total = jdbcClient.sql(sqlFiles.load("transactions/count-ledger-transactions.sql"))
                 .param("ledgerId", ledgerId)
                 .query(Long.class)
                 .single();
@@ -92,7 +70,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public Page<Transaction> searchByDescription(String ledgerId, String description, Pageable pageRequest) {
-        final var results = jdbcClient.sql(SEARCH_BY_DESCRIPTION)
+        final var results = jdbcClient.sql(sqlFiles.load("transactions/search-by-description.sql"))
                 .param("ledgerId", ledgerId)
                 .param("description", containsPattern(description))
                 .param("offset", pageRequest.getOffset())
@@ -100,7 +78,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
                 .query(DBTransactionWithEntry.class)
                 .list();
 
-        final var total = jdbcClient.sql(COUNT_BY_DESCRIPTION)
+        final var total = jdbcClient.sql(sqlFiles.load("transactions/count-by-description.sql"))
                 .param("ledgerId", ledgerId)
                 .param("description", containsPattern(description))
                 .query(Long.class)
@@ -121,7 +99,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public Page<Transaction> listAccountTransactions(String ledgerId, String accountId, Pageable pageRequest) {
-        final var results = jdbcClient.sql(LIST_ACCOUNT_TRANSACTIONS)
+        final var results = jdbcClient.sql(sqlFiles.load("transactions/list-account-transactions.sql"))
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .param("offset", pageRequest.getOffset())
@@ -129,7 +107,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
                 .query(DBTransactionWithEntry.class)
                 .list();
 
-        final var total = jdbcClient.sql(COUNT_ACCOUNT_TRANSACTIONS)
+        final var total = jdbcClient.sql(sqlFiles.load("transactions/count-account-transactions.sql"))
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .query(Long.class)
@@ -144,21 +122,21 @@ public class TransactionJdbcRepository implements TransactionRepository {
         // Collect the target account plus all of its descendants via the
         // parent_account_id tree, then return every transaction in the given
         // month that touches any account in that subtree.
-        final var results = jdbcClient.sql(LIST_CATEGORY_TRANSACTIONS)
+        final var results = jdbcClient.sql(sqlFiles.load("transactions/list-category-transactions.sql"))
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
-                .param("periodStart", monthStart(year, month))
-                .param("periodEnd", monthEnd(year, month))
+                .param("periodStart", dateRanges.monthStart(year, month))
+                .param("periodEnd", dateRanges.monthEnd(year, month))
                 .param("offset", pageRequest.getOffset())
                 .param("limit", pageRequest.getPageSize())
                 .query(DBTransactionWithEntry.class)
                 .list();
 
-        final var total = jdbcClient.sql(COUNT_CATEGORY_TRANSACTIONS)
+        final var total = jdbcClient.sql(sqlFiles.load("transactions/count-category-transactions.sql"))
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
-                .param("periodStart", monthStart(year, month))
-                .param("periodEnd", monthEnd(year, month))
+                .param("periodStart", dateRanges.monthStart(year, month))
+                .param("periodEnd", dateRanges.monthEnd(year, month))
                 .query(Long.class)
                 .single();
 
@@ -177,7 +155,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
         // positive like the report breakdown, and amounts are converted to the
         // root account's currency. The per-transaction sums therefore add up to
         // the category total shown on the report.
-        final var root = jdbcClient.sql(FIND_CATEGORY_ROOT_ACCOUNT)
+        final var root = jdbcClient.sql(sqlFiles.load("transactions/find-category-root-account.sql"))
                 .param("accountId", accountId)
                 .param("ledgerId", ledgerId)
                 .query(DBRootAccount.class)
@@ -189,22 +167,22 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
         final boolean incomeSign = "INCOME".equals(root.get().type());
 
-        final var rows = jdbcClient.sql(LIST_CATEGORY_TRANSACTION_AMOUNTS)
+        final var rows = jdbcClient.sql(sqlFiles.load("transactions/list-category-transaction-amounts.sql"))
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
                 .param("positiveType", incomeSign ? "CREDIT" : "DEBIT")
-                .param("periodStart", monthStart(year, month))
-                .param("periodEnd", monthEnd(year, month))
+                .param("periodStart", dateRanges.monthStart(year, month))
+                .param("periodEnd", dateRanges.monthEnd(year, month))
                 .param("offset", pageRequest.getOffset())
                 .param("limit", pageRequest.getPageSize())
                 .query(DBCategoryTransactionRow.class)
                 .list();
 
-        final var total = jdbcClient.sql(COUNT_CATEGORY_TRANSACTIONS)
+        final var total = jdbcClient.sql(sqlFiles.load("transactions/count-category-transactions.sql"))
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
-                .param("periodStart", monthStart(year, month))
-                .param("periodEnd", monthEnd(year, month))
+                .param("periodStart", dateRanges.monthStart(year, month))
+                .param("periodEnd", dateRanges.monthEnd(year, month))
                 .query(Long.class)
                 .single();
 
@@ -220,7 +198,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public Optional<Transaction> findById(String ledgerId, String transactionId) {
-        final var results = jdbcClient.sql(FIND_BY_ID)
+        final var results = jdbcClient.sql(sqlFiles.load("transactions/find-by-id.sql"))
                 .param("ledgerId", ledgerId)
                 .param("transactionId", transactionId)
                 .query(DBTransactionWithEntry.class)
@@ -235,7 +213,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public Transaction create(String ledgerId, Transaction transaction) {
-        jdbcClient.sql(CREATE)
+        jdbcClient.sql(sqlFiles.load("transactions/create.sql"))
                 .param("id", transaction.id())
                 .param("ledgerId", ledgerId)
                 .param("date", Date.valueOf(transaction.date()))
@@ -252,7 +230,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
     @Override
     public Transaction update(String ledgerId, Transaction transaction) {
         // Update transaction
-        jdbcClient.sql(UPDATE)
+        jdbcClient.sql(sqlFiles.load("transactions/update.sql"))
                 .param("id", transaction.id())
                 .param("ledgerId", ledgerId)
                 .param("date", Date.valueOf(transaction.date()))
@@ -275,7 +253,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
         allEntries.addAll(transaction.creditEntries());
 
         for (var entry : allEntries) {
-            jdbcClient.sql(INSERT_ENTRY)
+            jdbcClient.sql(sqlFiles.load("transactions/insert-entry.sql"))
                     .param("id", UuidCreator.getTimeOrderedEpoch().toString())
                     .param("transactionId", transaction.id())
                     .param("accountId", entry.accountId())
@@ -297,7 +275,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
         deleteEntries(ledgerId, transactionId);
 
         // Then delete transaction
-        jdbcClient.sql(DELETE)
+        jdbcClient.sql(sqlFiles.load("transactions/delete.sql"))
                 .param("id", transactionId)
                 .param("ledgerId", ledgerId)
                 .update();
@@ -308,7 +286,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
      * ledger so an id from another ledger can never touch its entries.
      */
     private void deleteEntries(String ledgerId, String transactionId) {
-        jdbcClient.sql(DELETE_ENTRIES)
+        jdbcClient.sql(sqlFiles.load("transactions/delete-entries.sql"))
                 .param("transactionId", transactionId)
                 .param("ledgerId", ledgerId)
                 .update();
@@ -378,8 +356,9 @@ public class TransactionJdbcRepository implements TransactionRepository {
         final var fromFilter = from != null ? " AND t.date >= :from" : "";
         final var toFilter = toExclusive != null ? " AND t.date < :toExclusive" : "";
 
-        final var spec = jdbcClient.sql(SqlFiles.splice(LIST_ENTRIES_FOR_EXPORT, OPTIONAL_FILTERS,
-                        accountFilter + fromFilter + toFilter))
+        final var sql = sqlFiles.splice(sqlFiles.load("transactions/list-entries-for-export.sql"), OPTIONAL_FILTERS,
+                accountFilter + fromFilter + toFilter);
+        final var spec = jdbcClient.sql(sql)
                 .param("ledgerId", ledgerId);
         if (!accountFilter.isEmpty()) {
             spec.param("accountIds", List.copyOf(accountIds));
@@ -430,7 +409,9 @@ public class TransactionJdbcRepository implements TransactionRepository {
         }
 
         final var dateFilter = toExclusive != null ? " AND t.date < :toExclusive" : "";
-        final var spec = jdbcClient.sql(SqlFiles.splice(GET_ACCOUNT_BALANCES_AS_OF, OPTIONAL_FILTERS, dateFilter))
+        final var sql = sqlFiles.splice(sqlFiles.load("transactions/get-account-balances-as-of.sql"), OPTIONAL_FILTERS,
+                dateFilter);
+        final var spec = jdbcClient.sql(sql)
                 .param("ledgerId", ledgerId)
                 .param("accountIds", List.copyOf(accountIds));
         if (toExclusive != null) {
@@ -445,7 +426,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public List<String> findDistinctDescriptions(String ledgerId) {
-        return jdbcClient.sql(FIND_DISTINCT_DESCRIPTIONS)
+        return jdbcClient.sql(sqlFiles.load("transactions/find-distinct-descriptions.sql"))
                 .param("ledgerId", ledgerId)
                 .query(String.class)
                 .list();
@@ -454,7 +435,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
     @Override
     public List<Transaction> findTransactionTemplates(String ledgerId) {
         // Get the most recent transaction for each unique description
-        final var results = jdbcClient.sql(FIND_TRANSACTION_TEMPLATES)
+        final var results = jdbcClient.sql(sqlFiles.load("transactions/find-transaction-templates.sql"))
                 .param("ledgerId", ledgerId)
                 .query(DBTransactionWithEntry.class)
                 .list();
@@ -466,10 +447,10 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public MonthlyReport getMonthlyReport(String ledgerId, int year, int month) {
-        final var rows = jdbcClient.sql(GET_MONTHLY_REPORT)
+        final var rows = jdbcClient.sql(sqlFiles.load("transactions/get-monthly-report.sql"))
                 .param("ledgerId", ledgerId)
-                .param("periodStart", monthStart(year, month))
-                .param("periodEnd", monthEnd(year, month))
+                .param("periodStart", dateRanges.monthStart(year, month))
+                .param("periodEnd", dateRanges.monthEnd(year, month))
                 .query(DBMonthlyReportRow.class)
                 .list();
 
@@ -491,7 +472,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public MonthlyExpenseBreakdown getMonthlyExpenseBreakdown(String ledgerId, int year, int month) {
-        final var rows = jdbcClient.sql(GET_MONTHLY_EXPENSE_BREAKDOWN)
+        final var rows = jdbcClient.sql(sqlFiles.load("transactions/get-monthly-expense-breakdown.sql"))
                 .param("ledgerId", ledgerId)
                 .param("year", year)
                 .param("month", month)
@@ -512,7 +493,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
 
     @Override
     public MonthlyIncomeBreakdown getMonthlyIncomeBreakdown(String ledgerId, int year, int month) {
-        final var rows = jdbcClient.sql(GET_MONTHLY_INCOME_BREAKDOWN)
+        final var rows = jdbcClient.sql(sqlFiles.load("transactions/get-monthly-income-breakdown.sql"))
                 .param("ledgerId", ledgerId)
                 .param("year", year)
                 .param("month", month)

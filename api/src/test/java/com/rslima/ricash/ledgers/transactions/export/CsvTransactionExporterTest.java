@@ -83,7 +83,7 @@ class CsvTransactionExporterTest {
     }
 
     private static String csv(TransactionExportRow... rows) {
-        return new String(CsvTransactionExporter.generate(List.of(rows)), StandardCharsets.UTF_8);
+        return new String(new CsvTransactionExporter().generate(List.of(rows)), StandardCharsets.UTF_8);
     }
 
     private static TransactionExportRow row(String description, String amount) {

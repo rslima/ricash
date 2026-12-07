@@ -19,27 +19,19 @@ import java.util.List;
 @RequiredArgsConstructor
 @Slf4j
 public class InstrumentPriceJdbcRepository implements InstrumentPriceRepository {
-
-    private static final String COUNT_BY_INSTRUMENT_ID = SqlFiles.load("instrument-prices/count-by-instrument-id.sql");
-    private static final String FIND_BY_INSTRUMENT_ID = SqlFiles.load("instrument-prices/find-by-instrument-id.sql");
-    private static final String COUNT_BY_LEDGER_ID = SqlFiles.load("instrument-prices/count-by-ledger-id.sql");
-    private static final String FIND_BY_LEDGER_ID = SqlFiles.load("instrument-prices/find-by-ledger-id.sql");
-    private static final String FIND_LATEST_PRICES_BY_LEDGER_ID = SqlFiles.load("instrument-prices/find-latest-prices-by-ledger-id.sql");
-    private static final String SAVE = SqlFiles.load("instrument-prices/save.sql");
-    private static final String DELETE_BY_ID = SqlFiles.load("instrument-prices/delete-by-id.sql");
-
     private final JdbcClient jdbcClient;
+    private final SqlFiles sqlFiles;
 
     @Override
     public Page<InstrumentPrice> findByInstrumentId(String instrumentId, Pageable pageable) {
         log.debug("Finding prices for instrument {} with pagination", instrumentId);
 
-        Long total = jdbcClient.sql(COUNT_BY_INSTRUMENT_ID)
+        Long total = jdbcClient.sql(sqlFiles.load("instrument-prices/count-by-instrument-id.sql"))
             .param("instrumentId", instrumentId)
             .query(Long.class)
             .single();
 
-        List<InstrumentPrice> prices = jdbcClient.sql(FIND_BY_INSTRUMENT_ID)
+        List<InstrumentPrice> prices = jdbcClient.sql(sqlFiles.load("instrument-prices/find-by-instrument-id.sql"))
             .param("instrumentId", instrumentId)
             .param("limit", pageable.getPageSize())
             .param("offset", pageable.getOffset())
@@ -53,12 +45,12 @@ public class InstrumentPriceJdbcRepository implements InstrumentPriceRepository 
     public Page<InstrumentPrice> findByLedgerId(String ledgerId, Pageable pageable) {
         log.debug("Finding prices for ledger {} with pagination", ledgerId);
 
-        Long total = jdbcClient.sql(COUNT_BY_LEDGER_ID)
+        Long total = jdbcClient.sql(sqlFiles.load("instrument-prices/count-by-ledger-id.sql"))
             .param("ledgerId", ledgerId)
             .query(Long.class)
             .single();
 
-        List<InstrumentPrice> prices = jdbcClient.sql(FIND_BY_LEDGER_ID)
+        List<InstrumentPrice> prices = jdbcClient.sql(sqlFiles.load("instrument-prices/find-by-ledger-id.sql"))
             .param("ledgerId", ledgerId)
             .param("limit", pageable.getPageSize())
             .param("offset", pageable.getOffset())
@@ -72,7 +64,7 @@ public class InstrumentPriceJdbcRepository implements InstrumentPriceRepository 
     public List<InstrumentPrice> findLatestPricesByLedgerId(String ledgerId) {
         log.debug("Finding latest prices for ledger {}", ledgerId);
 
-        return jdbcClient.sql(FIND_LATEST_PRICES_BY_LEDGER_ID)
+        return jdbcClient.sql(sqlFiles.load("instrument-prices/find-latest-prices-by-ledger-id.sql"))
             .param("ledgerId", ledgerId)
             .query(this::mapRow)
             .list();
@@ -85,7 +77,7 @@ public class InstrumentPriceJdbcRepository implements InstrumentPriceRepository 
         final var id = price.id() != null ? price.id() : UuidCreator.getTimeOrderedEpoch().toString();
         final var createdAt = price.createdAt() != null ? price.createdAt() : Instant.now();
 
-        return jdbcClient.sql(SAVE)
+        return jdbcClient.sql(sqlFiles.load("instrument-prices/save.sql"))
             .param("id", id)
             .param("instrumentId", price.instrumentId())
             .param("price", price.price())
@@ -99,7 +91,7 @@ public class InstrumentPriceJdbcRepository implements InstrumentPriceRepository 
     @Override
     public int deleteById(String ledgerId, String id) {
         log.debug("Deleting price with id {} in ledger {}", id, ledgerId);
-        return jdbcClient.sql(DELETE_BY_ID)
+        return jdbcClient.sql(sqlFiles.load("instrument-prices/delete-by-id.sql"))
             .param("id", id)
             .param("ledgerId", ledgerId)
             .update();

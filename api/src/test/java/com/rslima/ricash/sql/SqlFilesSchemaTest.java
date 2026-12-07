@@ -29,10 +29,13 @@ class SqlFilesSchemaTest {
     @Autowired
     private DataSource dataSource;
 
+    @Autowired
+    private SqlFiles sqlFiles;
+
     @TestFactory
     Stream<DynamicTest> everySqlFileIsValidAgainstTheSchema() throws IOException {
         return SqlFilesTest.allSqlFiles().stream()
-                .map(path -> dynamicTest(path, () -> describe(SqlFiles.load(path))));
+                .map(path -> dynamicTest(path, () -> describe(sqlFiles.load(path))));
     }
 
     /** Guards the check itself: describing must reach the server, not just the driver. */

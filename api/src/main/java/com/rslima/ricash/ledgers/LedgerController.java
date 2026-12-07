@@ -1,6 +1,7 @@
 package com.rslima.ricash.ledgers;
 
 
+import com.rslima.ricash.web.AuthenticatedUser;
 import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
 import jakarta.validation.Valid;
@@ -19,7 +20,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import static com.rslima.ricash.web.AuthenticatedUser.userId;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
@@ -32,6 +32,9 @@ public class LedgerController {
 
     private final LedgerService ledgerService;
     private final LedgerMapper ledgerMapper;
+    private final AuthenticatedUser authenticatedUser;
+    private final Pages pages;
+    private final PagedModels pagedModels;
 
     @GetMapping
     public PagedModel<EntityModel<LedgerResource>> listLedgers(
@@ -39,18 +42,18 @@ public class LedgerController {
             @RequestParam(name = "page[number]", required = false, defaultValue = "0") int page,
             @RequestParam(name = "page[size]", required = false, defaultValue = "20") int size) {
 
-        final var pageable = Pages.of(page, size);
-        var ledgerResources = ledgerService.listUserLedgers(userId(principal), pageable)
+        final var pageable = pages.of(page, size);
+        var ledgerResources = ledgerService.listUserLedgers(authenticatedUser.userId(principal), pageable)
                 .map(ledger -> toEntityModel(ledger, principal));
 
-        return PagedModels.toPagedModel(ledgerResources,
+        return pagedModels.toPagedModel(ledgerResources,
                 p -> methodOn(LedgerController.class).listLedgers(principal, p, pageable.getPageSize()));
     }
 
     @GetMapping("/{slug}")
     public EntityModel<LedgerResource> getLedger(@PathVariable final String slug,
                                                   JwtAuthenticationToken principal) {
-        final var ledger = ledgerService.findBySlug(userId(principal), slug)
+        final var ledger = ledgerService.findBySlug(authenticatedUser.userId(principal), slug)
                 .orElseThrow(() -> new LedgerNotFoundException(slug));
 
         return toEntityModel(ledger, principal);
@@ -61,7 +64,7 @@ public class LedgerController {
             JwtAuthenticationToken principal,
             @Valid @RequestBody CreateLedgerRequest request) {
 
-        Ledger createdLedger = ledgerService.create(userId(principal), request);
+        Ledger createdLedger = ledgerService.create(authenticatedUser.userId(principal), request);
         EntityModel<LedgerResource> entityModel = toEntityModel(createdLedger, principal);
 
         return ResponseEntity
@@ -75,7 +78,7 @@ public class LedgerController {
             JwtAuthenticationToken principal,
             @Valid @RequestBody UpdateLedgerRequest request) {
 
-        Ledger updatedLedger = ledgerService.update(userId(principal), slug, request);
+        Ledger updatedLedger = ledgerService.update(authenticatedUser.userId(principal), slug, request);
         return toEntityModel(updatedLedger, principal);
     }
 
