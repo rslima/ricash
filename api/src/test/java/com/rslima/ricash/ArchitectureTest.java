@@ -6,6 +6,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import org.slf4j.Logger;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Repository;
@@ -36,6 +37,13 @@ class ArchitectureTest {
             .orShould().beAnnotatedWith(Repository.class)
             .because("services and repositories are registered via @Bean factories in "
                     + "LedgerConfiguration/UserConfiguration (manual bean wiring)");
+
+    @ArchTest
+    static final ArchRule repositoriesDoNotLog = noClasses()
+            .that().haveSimpleNameEndingWith("JdbcRepository")
+            .should().dependOnClassesThat().areAssignableTo(Logger.class)
+            .because("Spring JDBC logs every statement at DEBUG (logging.level.org.springframework.jdbc.core), "
+                    + "and services log each write once at INFO");
 
     @ArchTest
     static final ArchRule controllersNeverTouchRepositories = noClasses()

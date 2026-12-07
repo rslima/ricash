@@ -1,5 +1,9 @@
 package com.rslima.ricash.configuration;
 
+import com.rslima.ricash.logging.RequestLogFilter;
+import com.rslima.ricash.logging.UserLogFilter;
+import com.rslima.ricash.web.AuthenticatedUser;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -12,6 +16,9 @@ import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -25,6 +32,7 @@ import static org.springframework.security.config.http.SessionCreationPolicy.STA
 
 @EnableWebSecurity
 @Configuration
+@Slf4j
 public class SecurityConfiguration {
 
     private final JwtClaimProperties jwtClaimProperties;
@@ -36,7 +44,8 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticatedUser authenticatedUser)
+            throws Exception {
         return http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(authorizeRequests ->
@@ -45,11 +54,29 @@ public class SecurityConfiguration {
                                 .requestMatchers(GET, "/actuator/health",
                                         "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
                                 .anyRequest().authenticated())
-                .oauth2ResourceServer(rs -> rs.jwt(
-                        jwt -> jwt.jwtAuthenticationConverter(jwtConverter())
-                ))
+                .oauth2ResourceServer(rs -> rs
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter()))
+                        .authenticationEntryPoint(authenticationEntryPoint()))
+                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(authenticationEntryPoint()))
+                .addFilterAfter(new UserLogFilter(authenticatedUser), BearerTokenAuthenticationFilter.class)
                 .sessionManagement(session -> session.sessionCreationPolicy(STATELESS))
                 .build();
+    }
+
+    /**
+     * The resource server's own 401 (with its WWW-Authenticate header), plus
+     * one log line saying why: a missing, expired or malformed token, or one
+     * failing the issuer/audience checks. Spring Security only logs that at
+     * DEBUG, so a misconfigured Auth0 audience would otherwise be invisible.
+     * The message names the failed check, never the token.
+     */
+    @Bean
+    public AuthenticationEntryPoint authenticationEntryPoint() {
+        final var bearerEntryPoint = new BearerTokenAuthenticationEntryPoint();
+        return (request, response, exception) -> {
+            log.info("401 Unauthorized: {}", exception.getMessage());
+            bearerEntryPoint.commence(request, response, exception);
+        };
     }
 
     @Bean
@@ -59,10 +86,11 @@ public class SecurityConfiguration {
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);
-        // Content-Disposition is not CORS-safelisted; without exposing it,
+        // Neither header is CORS-safelisted; without exposing them,
         // cross-origin clients (Capacitor apps, non-proxied web origins) cannot
-        // read the export download's server-generated filename.
-        configuration.setExposedHeaders(List.of("Content-Disposition"));
+        // read the export download's server-generated filename or the request
+        // id to quote in a bug report.
+        configuration.setExposedHeaders(List.of("Content-Disposition", RequestLogFilter.HEADER));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

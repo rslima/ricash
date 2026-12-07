@@ -99,6 +99,7 @@ describe("downloadTransactionsExport", () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,
       status: 404,
+      headers: new Headers(),
       json: () =>
         Promise.resolve({
           errors: [{ status: "404", title: "Not Found", detail: "Account not found: ghost" }],
@@ -116,6 +117,7 @@ describe("downloadTransactionsExport", () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,
       status: 502,
+      headers: new Headers(),
       json: () => Promise.reject(new SyntaxError("not json")),
     })
 

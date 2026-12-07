@@ -8,6 +8,7 @@ import com.rslima.ricash.ledgers.accounts.AccountType;
 import com.rslima.ricash.ledgers.transactions.TransactionExportRow;
 import com.rslima.ricash.ledgers.transactions.TransactionRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +23,7 @@ import java.util.Map;
 import static java.util.stream.Collectors.groupingBy;
 
 @RequiredArgsConstructor
+@Slf4j
 public class TransactionExportServiceBean implements TransactionExportService {
 
     private static final List<AccountType> OFX_STATEMENT_TYPES = List.of(AccountType.ASSET, AccountType.LIABILITY);
@@ -70,6 +72,7 @@ public class TransactionExportServiceBean implements TransactionExportService {
             case OFX -> generateOfx(ledger, accountsById, scopeRoot, scope, rows, request, toExclusive);
         };
 
+        log.info("Exported {} entries from ledger {} as {}", rows.size(), ledger.slug(), format);
         return new ExportFile(filename(ledger, scopeRoot, request, format), format.contentType(), content);
     }
 

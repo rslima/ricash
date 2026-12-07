@@ -5,7 +5,6 @@ import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.PagedModel;
@@ -24,7 +23,6 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 @RestController
 @RequestMapping(value = "/v1/ledgers/{ledgerSlug}/instruments", produces = JSON_API_VALUE)
 @RequiredArgsConstructor
-@Slf4j
 public class InstrumentController {
 
     private final InstrumentService instrumentService;

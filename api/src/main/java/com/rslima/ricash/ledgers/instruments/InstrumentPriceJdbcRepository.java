@@ -3,7 +3,6 @@ package com.rslima.ricash.ledgers.instruments;
 import com.rslima.ricash.sql.SqlFiles;
 import com.github.f4b6a3.uuid.UuidCreator;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -17,15 +16,12 @@ import java.time.Instant;
 import java.util.List;
 
 @RequiredArgsConstructor
-@Slf4j
 public class InstrumentPriceJdbcRepository implements InstrumentPriceRepository {
     private final JdbcClient jdbcClient;
     private final SqlFiles sqlFiles;
 
     @Override
     public Page<InstrumentPrice> findByInstrumentId(String instrumentId, Pageable pageable) {
-        log.debug("Finding prices for instrument {} with pagination", instrumentId);
-
         Long total = jdbcClient.sql(sqlFiles.load("instrument-prices/count-by-instrument-id.sql"))
             .param("instrumentId", instrumentId)
             .query(Long.class)
@@ -43,8 +39,6 @@ public class InstrumentPriceJdbcRepository implements InstrumentPriceRepository 
 
     @Override
     public Page<InstrumentPrice> findByLedgerId(String ledgerId, Pageable pageable) {
-        log.debug("Finding prices for ledger {} with pagination", ledgerId);
-
         Long total = jdbcClient.sql(sqlFiles.load("instrument-prices/count-by-ledger-id.sql"))
             .param("ledgerId", ledgerId)
             .query(Long.class)
@@ -62,8 +56,6 @@ public class InstrumentPriceJdbcRepository implements InstrumentPriceRepository 
 
     @Override
     public List<InstrumentPrice> findLatestPricesByLedgerId(String ledgerId) {
-        log.debug("Finding latest prices for ledger {}", ledgerId);
-
         return jdbcClient.sql(sqlFiles.load("instrument-prices/find-latest-prices-by-ledger-id.sql"))
             .param("ledgerId", ledgerId)
             .query(this::mapRow)
@@ -72,8 +64,6 @@ public class InstrumentPriceJdbcRepository implements InstrumentPriceRepository 
 
     @Override
     public InstrumentPrice save(InstrumentPrice price) {
-        log.debug("Saving price for instrument {} on date {}", price.instrumentId(), price.effectiveDate());
-
         final var id = price.id() != null ? price.id() : UuidCreator.getTimeOrderedEpoch().toString();
         final var createdAt = price.createdAt() != null ? price.createdAt() : Instant.now();
 
@@ -90,7 +80,6 @@ public class InstrumentPriceJdbcRepository implements InstrumentPriceRepository 
 
     @Override
     public int deleteById(String ledgerId, String id) {
-        log.debug("Deleting price with id {} in ledger {}", id, ledgerId);
         return jdbcClient.sql(sqlFiles.load("instrument-prices/delete-by-id.sql"))
             .param("id", id)
             .param("ledgerId", ledgerId)

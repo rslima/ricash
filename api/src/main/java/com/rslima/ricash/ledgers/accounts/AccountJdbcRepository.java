@@ -2,7 +2,6 @@ package com.rslima.ricash.ledgers.accounts;
 
 import com.rslima.ricash.sql.SqlFiles;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -17,7 +16,6 @@ import java.util.Map;
 import java.util.Optional;
 
 @RequiredArgsConstructor
-@Slf4j
 public class AccountJdbcRepository implements AccountRepository {
     private final JdbcClient jdbcClient;
     private final SqlFiles sqlFiles;

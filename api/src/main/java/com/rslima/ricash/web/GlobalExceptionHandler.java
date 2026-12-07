@@ -2,11 +2,12 @@ package com.rslima.ricash.web;
 
 import com.rslima.ricash.exceptions.ConflictException;
 import com.rslima.ricash.exceptions.EntityNotFoundException;
-
+import com.rslima.ricash.logging.RequestLogFilter;
 import com.toedter.spring.hateoas.jsonapi.JsonApiError;
 import com.toedter.spring.hateoas.jsonapi.JsonApiErrors;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpHeaders;
@@ -22,6 +23,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import java.util.Arrays;
+import java.util.stream.Stream;
+
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
@@ -36,6 +40,12 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
  * exceptions (malformed JSON, missing or mistyped parameters, unsupported
  * method, ...) on their proper status codes; {@link #handleExceptionInternal}
  * renders those as JSON:API too instead of the superclass's ProblemDetail.
+ *
+ * <p>Every error carries the request id ({@link RequestLogFilter}) as its
+ * JSON:API {@code id}, and is logged once: 4xx at INFO without a stack trace,
+ * integrity violations at WARN, 5xx at ERROR with one. A 4xx line repeats the
+ * detail the client got, except for IllegalArgumentException, whose messages
+ * can quote account names and amounts: that line names where it was thrown.
  */
 @RestControllerAdvice
 @Slf4j
@@ -43,11 +53,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(EntityNotFoundException.class)
     public ResponseEntity<JsonApiErrors> handleNotFound(EntityNotFoundException ex) {
+        log.info("404 Not Found: {}", ex.getMessage());
         return error(NOT_FOUND, ex.getMessage());
     }
 
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<JsonApiErrors> handleConflict(ConflictException ex) {
+        log.info("409 Conflict: {}", ex.getMessage());
         return error(CONFLICT, ex.getMessage());
     }
 
@@ -65,6 +77,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<JsonApiErrors> handleIllegalArgument(IllegalArgumentException ex) {
+        log.info("400 Bad Request: IllegalArgumentException at {}", thrownAt(ex));
         return error(BAD_REQUEST, ex.getMessage());
     }
 
@@ -82,15 +95,25 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
 
+        // Constraint messages ("must not be blank"), never the rejected values.
+        log.info("400 Bad Request: invalid {}", Stream.concat(
+                ex.getBindingResult().getFieldErrors().stream()
+                        .map(fieldError -> fieldError.getField() + " (" + fieldError.getDefaultMessage() + ")"),
+                ex.getBindingResult().getGlobalErrors().stream()
+                        .map(globalError -> globalError.getObjectName() + " (" + globalError.getDefaultMessage() + ")"))
+                .toList());
+
         var errors = JsonApiErrors.create();
         ex.getBindingResult().getFieldErrors().forEach(fieldError -> errors.withError(
                 JsonApiError.create()
+                        .withId(requestId())
                         .withStatus(Integer.toString(BAD_REQUEST.value()))
                         .withTitle(BAD_REQUEST.getReasonPhrase())
                         .withDetail(fieldError.getField() + ": " + fieldError.getDefaultMessage())
                         .withSourcePointer("/data/attributes/" + fieldError.getField())));
         ex.getBindingResult().getGlobalErrors().forEach(globalError -> errors.withError(
                 JsonApiError.create()
+                        .withId(requestId())
                         .withStatus(Integer.toString(BAD_REQUEST.value()))
                         .withTitle(BAD_REQUEST.getReasonPhrase())
                         .withDetail(globalError.getDefaultMessage())));
@@ -117,10 +140,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         } else {
             detail = ex.getMessage();
         }
+        if (!statusCode.is5xxServerError()) {
+            log.info("{} {}: {}", statusCode.value(), ex.getClass().getSimpleName(), detail);
+        }
 
         HttpStatus status = HttpStatus.resolve(statusCode.value());
         var errors = JsonApiErrors.create().withError(
                 JsonApiError.create()
+                        .withId(requestId())
                         .withStatus(Integer.toString(statusCode.value()))
                         .withTitle(status != null ? status.getReasonPhrase() : statusCode.toString())
                         .withDetail(detail));
@@ -131,8 +158,25 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(status).body(
                 JsonApiErrors.create().withError(
                         JsonApiError.create()
+                                .withId(requestId())
                                 .withStatus(Integer.toString(status.value()))
                                 .withTitle(status.getReasonPhrase())
                                 .withDetail(detail)));
+    }
+
+    private static String requestId() {
+        return MDC.get(RequestLogFilter.REQUEST_ID);
+    }
+
+    /** {@code Class.method:line} of the first application frame, else of the throw site. */
+    private static String thrownAt(Throwable ex) {
+        final var trace = ex.getStackTrace();
+        return Arrays.stream(trace)
+                .filter(frame -> frame.getClassName().startsWith("com.rslima.ricash."))
+                .findFirst()
+                .or(() -> Arrays.stream(trace).findFirst())
+                .map(frame -> frame.getClassName().substring(frame.getClassName().lastIndexOf('.') + 1)
+                        + "." + frame.getMethodName() + ":" + frame.getLineNumber())
+                .orElse("an unknown location");
     }
 }

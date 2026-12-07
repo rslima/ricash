@@ -2,7 +2,6 @@ package com.rslima.ricash.ledgers.instruments;
 
 import com.rslima.ricash.web.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -15,7 +14,6 @@ import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 @RestController
 @RequestMapping(value = "/v1/ledgers/{ledgerSlug}/portfolio", produces = JSON_API_VALUE)
 @RequiredArgsConstructor
-@Slf4j
 public class PortfolioController {
 
     private final PortfolioService portfolioService;

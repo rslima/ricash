@@ -79,6 +79,7 @@ public class TransactionServiceBean implements TransactionService {
         final var transaction = buildTransaction(ledger, UuidCreator.getTimeOrderedEpoch().toString(),
                 Instant.now(clock), request.date(), request.description(), request.entries());
         transactionRepository.create(ledger.id(), transaction);
+        log.info("Created transaction {} in ledger {} ({} entries)", transaction.id(), ledger.slug(), entryCount(transaction));
 
         // Fetch the created transaction to get account names populated
         return transactionRepository.findById(ledger.id(), transaction.id())
@@ -97,6 +98,7 @@ public class TransactionServiceBean implements TransactionService {
         final var transaction = buildTransaction(ledger, transactionId, existing.createdAt(),
                 request.date(), request.description(), request.entries());
         transactionRepository.update(ledger.id(), transaction);
+        log.info("Updated transaction {} in ledger {} ({} entries)", transactionId, ledger.slug(), entryCount(transaction));
 
         // Fetch the updated transaction to get account names populated
         return transactionRepository.findById(ledger.id(), transactionId)
@@ -114,6 +116,11 @@ public class TransactionServiceBean implements TransactionService {
                 .orElseThrow(() -> new TransactionNotFoundException(transactionId));
 
         transactionRepository.delete(ledger.id(), transactionId);
+        log.info("Deleted transaction {} in ledger {}", transactionId, ledger.slug());
+    }
+
+    private static int entryCount(Transaction transaction) {
+        return transaction.debitEntries().size() + transaction.creditEntries().size();
     }
 
     /**
@@ -171,9 +178,7 @@ public class TransactionServiceBean implements TransactionService {
                         );
                     }
                     convertedAmount = new MonetaryAmount(requestEntry.toAmount(), requestEntry.toCurrency());
-                    log.debug("Using provided conversion: {} {} -> {} {}",
-                        requestEntry.amount(), requestEntry.currency(),
-                        requestEntry.toAmount(), requestEntry.toCurrency());
+                    log.debug("Using the provided {} -> {} conversion", requestEntry.currency(), requestEntry.toCurrency());
                 } else {
                     // Auto-convert using exchange rate service
                     convertedAmount = exchangeRateService.convert(originalAmount, account.currency(), transactionDate)
@@ -181,9 +186,7 @@ public class TransactionServiceBean implements TransactionService {
                                     "Cannot convert " + requestEntry.currency() + " to " + account.currency() +
                                             " for account " + account.name() + " - no exchange rate available for date " + transactionDate
                             ));
-                    log.debug("Auto-converted: {} {} -> {} {}",
-                        originalAmount.amount(), originalAmount.currency(),
-                        convertedAmount.amount(), convertedAmount.currency());
+                    log.debug("Auto-converted {} -> {}", originalAmount.currency(), convertedAmount.currency());
                 }
             }
 
@@ -268,7 +271,7 @@ public class TransactionServiceBean implements TransactionService {
                 );
             }
 
-            log.debug("Currency {} is balanced: debits = credits = {}", currency, debits);
+            log.debug("Currency {} is balanced", currency);
         }
     }
 

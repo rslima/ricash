@@ -45,7 +45,6 @@ public class InstrumentServiceBean implements InstrumentService {
     public Instrument create(String userId, String ledgerSlug, String symbol, String name, InstrumentType type,
                              String currency, String market, String isin) {
         final var ledger = ledgerAccess.requireLedger(userId, ledgerSlug);
-        log.info("Creating instrument {} for ledger {}", symbol, ledger.id());
 
         // Check for duplicate symbol in same ledger
         Optional<Instrument> existing = instrumentRepository.findByLedgerIdAndSymbol(ledger.id(), symbol);
@@ -66,7 +65,9 @@ public class InstrumentServiceBean implements InstrumentService {
             Instant.now(clock)
         );
 
-        return instrumentRepository.save(instrument);
+        final var created = instrumentRepository.save(instrument);
+        log.info("Created instrument {} ({}) in ledger {}", created.id(), created.symbol(), ledger.slug());
+        return created;
     }
 
     @Override
@@ -74,7 +75,6 @@ public class InstrumentServiceBean implements InstrumentService {
     public Instrument update(String userId, String ledgerSlug, String instrumentId, String symbol, String name,
                              InstrumentType type, String currency, String market, String isin, InstrumentStatus status) {
         final var ledger = ledgerAccess.requireLedger(userId, ledgerSlug);
-        log.info("Updating instrument {}", instrumentId);
 
         Instrument current = instrumentRepository.findById(ledger.id(), instrumentId)
                 .orElseThrow(() -> new InstrumentNotFoundException(instrumentId));
@@ -100,18 +100,20 @@ public class InstrumentServiceBean implements InstrumentService {
             current.createdAt()
         );
 
-        return instrumentRepository.update(updated);
+        final var saved = instrumentRepository.update(updated);
+        log.info("Updated instrument {} in ledger {}", instrumentId, ledger.slug());
+        return saved;
     }
 
     @Override
     @Transactional
     public void delete(String userId, String ledgerSlug, String instrumentId) {
         final var ledger = ledgerAccess.requireLedger(userId, ledgerSlug);
-        log.info("Deleting instrument {}", instrumentId);
 
         instrumentRepository.findById(ledger.id(), instrumentId)
                 .orElseThrow(() -> new InstrumentNotFoundException(instrumentId));
 
         instrumentRepository.deleteById(ledger.id(), instrumentId);
+        log.info("Deleted instrument {} in ledger {}", instrumentId, ledger.slug());
     }
 }

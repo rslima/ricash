@@ -3,7 +3,6 @@ package com.rslima.ricash.ledgers.instruments;
 import com.rslima.ricash.sql.SqlFiles;
 import com.github.f4b6a3.uuid.UuidCreator;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -19,15 +18,12 @@ import java.util.Optional;
 import java.util.Set;
 
 @RequiredArgsConstructor
-@Slf4j
 public class InstrumentJdbcRepository implements InstrumentRepository {
     private final JdbcClient jdbcClient;
     private final SqlFiles sqlFiles;
 
     @Override
     public Optional<Instrument> findById(String ledgerId, String id) {
-        log.debug("Finding instrument by id {} in ledger {}", id, ledgerId);
-
         return jdbcClient.sql(sqlFiles.load("instruments/find-by-id.sql"))
             .param("id", id)
             .param("ledgerId", ledgerId)
@@ -49,8 +45,6 @@ public class InstrumentJdbcRepository implements InstrumentRepository {
 
     @Override
     public Optional<Instrument> findByLedgerIdAndSymbol(String ledgerId, String symbol) {
-        log.debug("Finding instrument by ledger {} and symbol {}", ledgerId, symbol);
-
         return jdbcClient.sql(sqlFiles.load("instruments/find-by-ledger-id-and-symbol.sql"))
             .param("ledgerId", ledgerId)
             .param("symbol", symbol)
@@ -60,8 +54,6 @@ public class InstrumentJdbcRepository implements InstrumentRepository {
 
     @Override
     public Page<Instrument> findByLedgerId(String ledgerId, Pageable pageable) {
-        log.debug("Finding instruments for ledger {} with pagination", ledgerId);
-
         Long total = jdbcClient.sql(sqlFiles.load("instruments/count-by-ledger-id.sql"))
             .param("ledgerId", ledgerId)
             .query(Long.class)
@@ -79,8 +71,6 @@ public class InstrumentJdbcRepository implements InstrumentRepository {
 
     @Override
     public List<Instrument> findAllByLedgerId(String ledgerId) {
-        log.debug("Finding all instruments for ledger {}", ledgerId);
-
         return jdbcClient.sql(sqlFiles.load("instruments/find-all-by-ledger-id.sql"))
             .param("ledgerId", ledgerId)
             .query(this::mapRow)
@@ -89,8 +79,6 @@ public class InstrumentJdbcRepository implements InstrumentRepository {
 
     @Override
     public List<Instrument> findAllActiveWithIsinSystemWide() {
-        log.debug("Finding all active instruments with an ISIN across all ledgers");
-
         return jdbcClient.sql(sqlFiles.load("instruments/find-all-active-with-isin-system-wide.sql"))
             .query(this::mapRow)
             .list();
@@ -98,8 +86,6 @@ public class InstrumentJdbcRepository implements InstrumentRepository {
 
     @Override
     public Instrument save(Instrument instrument) {
-        log.debug("Saving instrument: {}", instrument.symbol());
-
         final var id = instrument.id() != null ? instrument.id() : UuidCreator.getTimeOrderedEpoch().toString();
         final var createdAt = instrument.createdAt() != null ? instrument.createdAt() : Instant.now();
 
@@ -132,8 +118,6 @@ public class InstrumentJdbcRepository implements InstrumentRepository {
 
     @Override
     public Instrument update(Instrument instrument) {
-        log.debug("Updating instrument: {}", instrument.id());
-
         jdbcClient.sql(sqlFiles.load("instruments/update.sql"))
             .param("id", instrument.id())
             .param("ledgerId", instrument.ledgerId())
@@ -151,7 +135,6 @@ public class InstrumentJdbcRepository implements InstrumentRepository {
 
     @Override
     public void deleteById(String ledgerId, String id) {
-        log.debug("Deleting instrument with id {} in ledger {}", id, ledgerId);
         jdbcClient.sql(sqlFiles.load("instruments/delete-by-id.sql"))
             .param("id", id)
             .param("ledgerId", ledgerId)

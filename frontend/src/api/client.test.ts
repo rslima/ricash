@@ -119,11 +119,13 @@ describe("ApiClient", () => {
       .mockResolvedValueOnce({
         ok: false,
         status: 404,
+        headers: new Headers(),
         json: () => Promise.resolve({ message: "Not Found" }),
       })
       .mockResolvedValueOnce({
         ok: false,
         status: 404,
+        headers: new Headers(),
         json: () => Promise.resolve({ message: "Not Found" }),
       })
 
@@ -139,6 +141,7 @@ describe("ApiClient", () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,
       status: 400,
+      headers: new Headers(),
       json: () => Promise.resolve({
         errors: [
           { status: "400", title: "Bad Request", detail: "currency: must be a 3-letter uppercase currency code, e.g. USD" },
@@ -162,19 +165,63 @@ describe("ApiClient", () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,
       status: 502,
+      headers: new Headers(),
       json: () => Promise.reject(new SyntaxError("not JSON")),
     })
 
     const { apiClient } = await import("./client")
     const error = await apiClient.get("/test").catch((e: unknown) => e)
 
-    expect(error).toMatchObject({ status: 502, message: "Request failed", detail: undefined })
+    expect(error).toMatchObject({ status: 502, message: "Request failed", detail: undefined, requestId: undefined })
+  })
+
+  it("carries the request id from the X-Request-Id header", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      headers: new Headers({ "X-Request-Id": "req-from-header" }),
+      json: () => Promise.resolve({ errors: [{ id: "req-from-body", status: "500", detail: "Unexpected error" }] }),
+    })
+
+    const { apiClient } = await import("./client")
+    const error = await apiClient.get("/test").catch((e: unknown) => e)
+
+    expect(error).toMatchObject({ status: 500, requestId: "req-from-header" })
+  })
+
+  it("falls back to the JSON:API error id when the header is not readable", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      headers: new Headers(),
+      json: () => Promise.resolve({ errors: [{ id: "req-from-body", status: "409", detail: "Slug taken" }] }),
+    })
+
+    const { apiClient } = await import("./client")
+    const error = await apiClient.post("/test", {}).catch((e: unknown) => e)
+
+    expect(error).toMatchObject({ status: 409, requestId: "req-from-body" })
+  })
+
+  it("carries the request id of a body-less error response", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      headers: new Headers({ "X-Request-Id": "req-no-body" }),
+      json: () => Promise.reject(new SyntaxError("Unexpected end of JSON input")),
+    })
+
+    const { apiClient } = await import("./client")
+    const error = await apiClient.get("/test").catch((e: unknown) => e)
+
+    expect(error).toMatchObject({ status: 403, message: "Request failed", requestId: "req-no-body" })
   })
 
   it("carries the error detail from a failed download", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,
       status: 404,
+      headers: new Headers(),
       json: () => Promise.resolve({ errors: [{ detail: "Account not found: acct-9" }] }),
     })
 

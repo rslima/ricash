@@ -3,7 +3,6 @@ package com.rslima.ricash.ledgers.envelopes;
 import com.rslima.ricash.ledgers.DateRanges;
 import com.rslima.ricash.web.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -18,7 +17,6 @@ import java.util.Map;
 @RestController
 @RequestMapping(value = "/v1/ledgers/{ledgerSlug}")
 @RequiredArgsConstructor
-@Slf4j
 public class BudgetController {
 
     private final EnvelopeService envelopeService;
