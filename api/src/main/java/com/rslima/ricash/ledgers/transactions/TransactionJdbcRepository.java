@@ -6,7 +6,6 @@ import com.rslima.ricash.sql.SqlFiles;
 
 import com.github.f4b6a3.uuid.UuidCreator;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -31,7 +30,6 @@ import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
 
 @RequiredArgsConstructor
-@Slf4j
 public class TransactionJdbcRepository implements TransactionRepository {
 
     /** Comment in the export and balance queries where the optional predicates are spliced in. */

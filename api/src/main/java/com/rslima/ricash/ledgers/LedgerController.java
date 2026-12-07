@@ -6,7 +6,6 @@ import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.PagedModel;
 import org.springframework.http.ResponseEntity;
@@ -27,7 +26,6 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 @RestController
 @RequestMapping(value = "/v1/ledgers", produces = JSON_API_VALUE)
 @RequiredArgsConstructor
-@Slf4j
 public class LedgerController {
 
     private final LedgerService ledgerService;

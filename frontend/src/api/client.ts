@@ -128,25 +128,44 @@ export class ApiError extends Error {
    * errors). Undefined when the response carried none.
    */
   detail?: string
+  /**
+   * The id the backend logged the request under, from the `X-Request-Id`
+   * header or else the JSON:API error's `id`. Error toasts show it so a bug
+   * report can quote it. Undefined when the response carried neither.
+   */
+  requestId?: string
 
-  constructor(status: number, message: string, data?: unknown, detail?: string) {
+  constructor(status: number, message: string, data?: unknown, detail?: string, requestId?: string) {
     super(message)
     this.name = "ApiError"
     this.status = status
     this.data = data
     this.detail = detail
+    this.requestId = requestId
   }
 }
 
+const REQUEST_ID_HEADER = "X-Request-Id"
+
+function jsonApiErrors(body: unknown): unknown[] {
+  return typeof body === "object" && body !== null && "errors" in body && Array.isArray(body.errors)
+    ? body.errors
+    : []
+}
+
 function jsonApiErrorDetails(body: unknown): string[] {
-  if (typeof body !== "object" || body === null || !("errors" in body) || !Array.isArray(body.errors)) {
-    return []
-  }
-  return body.errors.flatMap((error: unknown) =>
+  return jsonApiErrors(body).flatMap((error) =>
     typeof error === "object" && error !== null && "detail" in error && typeof error.detail === "string"
       ? [error.detail]
       : []
   )
+}
+
+function jsonApiErrorId(body: unknown): string | undefined {
+  const error = jsonApiErrors(body)[0]
+  return typeof error === "object" && error !== null && "id" in error && typeof error.id === "string"
+    ? error.id
+    : undefined
 }
 
 function topLevelMessage(body: unknown): string | undefined {
@@ -157,15 +176,18 @@ function topLevelMessage(body: unknown): string | undefined {
 
 /**
  * Builds the ApiError for a failed response. The backend renders every error
- * as a JSON:API error document ({ errors: [{ status, title, detail }] }) whose
- * `detail` says why (validation failure, conflict, ...); a top-level
- * `message` is still honored for non-API bodies.
+ * as a JSON:API error document ({ errors: [{ id, status, title, detail }] })
+ * whose `detail` says why (validation failure, conflict, ...) and whose `id`
+ * is the request id; a top-level `message` is still honored for non-API
+ * bodies. The `X-Request-Id` header also covers responses without a body,
+ * so it wins over the body's `id`.
  */
 async function apiErrorFromResponse(response: Response): Promise<ApiError> {
   const body: unknown = await response.json().catch(() => null)
   const details = jsonApiErrorDetails(body)
   const message = details[0] ?? topLevelMessage(body) ?? "Request failed"
-  return new ApiError(response.status, message, body, details.length > 0 ? details.join("\n") : undefined)
+  const requestId = response.headers.get(REQUEST_ID_HEADER) ?? jsonApiErrorId(body)
+  return new ApiError(response.status, message, body, details.length > 0 ? details.join("\n") : undefined, requestId)
 }
 
 export const apiClient = new ApiClient(API_BASE_URL)

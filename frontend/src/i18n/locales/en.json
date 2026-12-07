@@ -454,7 +454,11 @@
     "updateFailed": "Failed to save changes. Please try again.",
     "deleteFailed": "Failed to delete. Please try again.",
     "fetchRateFailed": "Could not fetch a rate for this currency pair and date. The provider may not have it.",
-    "exportFailed": "Failed to export transactions"
+    "exportFailed": "Failed to export transactions",
+    "requestId": "Error ID: {{id}}",
+    "copyRequestId": "Copy ID",
+    "requestIdCopied": "Error ID copied",
+    "copyFailed": "Couldn't copy the error ID"
   },
   "errorBoundary": {
     "title": "Something went wrong",

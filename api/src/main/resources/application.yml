@@ -1,3 +1,10 @@
+logging:
+  pattern:
+    # Dev console: the MDC (requestId and user for a request, job for a
+    # scheduled run) in brackets after the thread, omitted when empty. Prod
+    # logs ECS JSON instead (application-prod.yml), where MDC entries are fields.
+    correlation: "%replace([%X] ){'^\\[\\] $', ''}"
+
 management:
   endpoints:
     web:

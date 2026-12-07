@@ -56,7 +56,6 @@ public class InstrumentPriceServiceBean implements InstrumentPriceService {
     public InstrumentPrice savePrice(String userId, String ledgerSlug, String instrumentId,
                                      BigDecimal price, LocalDate effectiveDate, String source) {
         requireInstrumentInLedger(userId, ledgerSlug, instrumentId);
-        log.info("Saving price {} for instrument {} on {}", price, instrumentId, effectiveDate);
 
         if (price.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Price must be positive: " + price);
@@ -71,7 +70,9 @@ public class InstrumentPriceServiceBean implements InstrumentPriceService {
             Instant.now(clock)
         );
 
-        return instrumentPriceRepository.save(instrumentPrice);
+        final var saved = instrumentPriceRepository.save(instrumentPrice);
+        log.info("Saved {} price for instrument {} on {}", source, instrumentId, effectiveDate);
+        return saved;
     }
 
     // Deliberately NOT @Transactional: the provider performs several sequential
@@ -166,12 +167,11 @@ public class InstrumentPriceServiceBean implements InstrumentPriceService {
     @Transactional
     public void delete(String userId, String ledgerSlug, String priceId) {
         final var ledger = ledgerAccess.requireLedger(userId, ledgerSlug);
-        log.info("Deleting price {}", priceId);
-
         int deleted = instrumentPriceRepository.deleteById(ledger.id(), priceId);
         if (deleted == 0) {
             throw new InstrumentPriceNotFoundException(priceId);
         }
+        log.info("Deleted instrument price {} in ledger {}", priceId, ledger.slug());
     }
 
     private Instrument requireInstrumentInLedger(String userId, String ledgerSlug, String instrumentId) {

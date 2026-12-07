@@ -36,6 +36,7 @@ public class LedgerServiceBean implements LedgerService {
     public Ledger create(String userId, CreateLedgerRequest request) {
         if (userRepository.findById(userId).isEmpty()) {
             userRepository.create(userId);
+            log.info("Provisioned a new user");
         }
 
         final var baseSlug = slugService.slugify(request.name());
@@ -51,7 +52,9 @@ public class LedgerServiceBean implements LedgerService {
                 Instant.now(clock),
                 List.of()
         );
-        return ledgerRepository.create(ledger);
+        final var created = ledgerRepository.create(ledger);
+        log.info("Created ledger {} ({})", created.slug(), created.id());
+        return created;
     }
 
     @Override
@@ -61,6 +64,8 @@ public class LedgerServiceBean implements LedgerService {
         ledgerRepository.findBySlug(userId, slug)
                 .orElseThrow(() -> new LedgerNotFoundException(slug));
 
-        return ledgerRepository.update(userId, slug, request.name(), request.description());
+        final var updated = ledgerRepository.update(userId, slug, request.name(), request.description());
+        log.info("Updated ledger {}", slug);
+        return updated;
     }
 }

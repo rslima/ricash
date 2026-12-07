@@ -80,16 +80,14 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
 
         Optional<BigDecimal> rate = getRate(amount.currency(), toCurrency, date);
         if (rate.isEmpty()) {
-            log.warn("Cannot convert {} {} to {} - no rate available",
-                amount.amount(), amount.currency(), toCurrency);
+            log.warn("Cannot convert {} to {} on {}: no rate available", amount.currency(), toCurrency, date);
             return Optional.empty();
         }
 
         BigDecimal convertedAmount = amount.amount().multiply(rate.get())
             .setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
 
-        log.debug("Converted {} {} to {} {} using rate {}",
-            amount.amount(), amount.currency(), convertedAmount, toCurrency, rate.get());
+        log.debug("Converted {} to {} at rate {}", amount.currency(), toCurrency, rate.get());
 
         return Optional.of(new MonetaryAmount(convertedAmount, toCurrency));
     }
@@ -140,7 +138,7 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
         // saveRate upserts on (from, to, effectiveDate), so an existing rate for
         // that day is overwritten with the freshly fetched value.
         ExchangeRate saved = saveRate(from, to, externalRate.get(), date, "EXTERNAL_API");
-        log.info("Saved refreshed external rate: {} {} -> {} = {}", from, to, saved.rate(), date);
+        log.info("Saved refreshed external rate {} -> {} = {} on {}", from, to, saved.rate(), date);
         return Optional.of(saved);
     }
 
@@ -185,8 +183,9 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
     @Override
     @Transactional
     public ExchangeRate saveManualRate(String fromCurrency, String toCurrency, BigDecimal rate, LocalDate effectiveDate) {
-        log.info("Saving manual exchange rate: {} -> {} = {} on {}", fromCurrency, toCurrency, rate, effectiveDate);
-        return saveRate(fromCurrency, toCurrency, rate, effectiveDate, "MANUAL");
+        final var saved = saveRate(fromCurrency, toCurrency, rate, effectiveDate, "MANUAL");
+        log.info("Saved manual exchange rate {} -> {} = {} on {}", fromCurrency, toCurrency, rate, effectiveDate);
+        return saved;
     }
 
     @Override
@@ -197,7 +196,7 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
     @Override
     @Transactional
     public void deleteRate(String id) {
-        log.info("Deleting exchange rate: {}", id);
         exchangeRateRepository.deleteById(id);
+        log.info("Deleted exchange rate {}", id);
     }
 }

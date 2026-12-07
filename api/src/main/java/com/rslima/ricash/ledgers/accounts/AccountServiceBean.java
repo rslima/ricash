@@ -63,7 +63,9 @@ public class AccountServiceBean implements AccountService {
                 List.of()
         );
 
-        return accountRepository.create(ledger.id(), account);
+        final var created = accountRepository.create(ledger.id(), account);
+        log.info("Created account {} in ledger {}", created.id(), ledger.slug());
+        return created;
     }
 
     @Override
@@ -76,7 +78,7 @@ public class AccountServiceBean implements AccountService {
                 .orElseThrow(() -> new AccountNotFoundException(accountId));
         validateParent(ledger.id(), accountId, request.parentAccountId());
 
-        return accountRepository.update(
+        final var updated = accountRepository.update(
                 ledger.id(),
                 accountId,
                 request.name(),
@@ -85,6 +87,8 @@ public class AccountServiceBean implements AccountService {
                 request.currency(),
                 request.parentAccountId()
         );
+        log.info("Updated account {} in ledger {}", accountId, ledger.slug());
+        return updated;
     }
 
     @Override
@@ -111,6 +115,8 @@ public class AccountServiceBean implements AccountService {
         for (String id : accountIdsToDelete) {
             accountRepository.delete(ledger.id(), id);
         }
+        log.info("Deleted account {} and {} descendant(s) in ledger {}",
+                accountId, accountIdsToDelete.size() - 1, ledger.slug());
     }
 
     /**

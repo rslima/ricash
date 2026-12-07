@@ -131,7 +131,7 @@ class TransactionExportControllerTest {
     }
 
     @Test
-    void export_crossOrigin_exposesContentDispositionHeader() throws Exception {
+    void export_crossOrigin_exposesContentDispositionAndRequestIdHeaders() throws Exception {
         when(transactionExportService.export(eq(USER), eq("main"), any()))
                 .thenReturn(new ExportFile("f.csv", "text/csv; charset=UTF-8", new byte[0]));
 
@@ -139,7 +139,7 @@ class TransactionExportControllerTest {
                         .header("Origin", "http://localhost:5173")
                         .with(jwtFor(USER)))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Access-Control-Expose-Headers", "Content-Disposition"));
+                .andExpect(header().string("Access-Control-Expose-Headers", "Content-Disposition, X-Request-Id"));
     }
 
     @Test

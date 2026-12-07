@@ -4,7 +4,6 @@ import com.rslima.ricash.ledgers.DateRanges;
 import com.rslima.ricash.sql.SqlFiles;
 import com.github.f4b6a3.uuid.UuidCreator;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.math.BigDecimal;
@@ -14,7 +13,6 @@ import java.util.List;
 import java.util.Optional;
 
 @RequiredArgsConstructor
-@Slf4j
 public class EnvelopeAllocationJdbcRepository implements EnvelopeAllocationRepository {
     private final JdbcClient jdbcClient;
     private final SqlFiles sqlFiles;

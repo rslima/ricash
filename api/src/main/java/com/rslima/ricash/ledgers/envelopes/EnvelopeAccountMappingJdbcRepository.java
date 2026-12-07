@@ -3,7 +3,6 @@ package com.rslima.ricash.ledgers.envelopes;
 import com.rslima.ricash.sql.SqlFiles;
 import com.github.f4b6a3.uuid.UuidCreator;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.util.HashMap;
@@ -11,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 
 @RequiredArgsConstructor
-@Slf4j
 public class EnvelopeAccountMappingJdbcRepository implements EnvelopeAccountMappingRepository {
     private final JdbcClient jdbcClient;
     private final SqlFiles sqlFiles;

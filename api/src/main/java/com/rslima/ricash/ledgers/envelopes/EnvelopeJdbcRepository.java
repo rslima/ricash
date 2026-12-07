@@ -2,7 +2,6 @@ package com.rslima.ricash.ledgers.envelopes;
 
 import com.rslima.ricash.sql.SqlFiles;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -17,7 +16,6 @@ import java.util.Optional;
 import java.util.Set;
 
 @RequiredArgsConstructor
-@Slf4j
 public class EnvelopeJdbcRepository implements EnvelopeRepository {
     private final JdbcClient jdbcClient;
     private final SqlFiles sqlFiles;

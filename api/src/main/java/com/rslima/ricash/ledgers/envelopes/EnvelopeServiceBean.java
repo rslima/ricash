@@ -65,7 +65,9 @@ public class EnvelopeServiceBean implements EnvelopeService {
                 List.of()
         );
 
-        return envelopeRepository.create(ledger.id(), envelope);
+        final var created = envelopeRepository.create(ledger.id(), envelope);
+        log.info("Created envelope {} in ledger {}", created.id(), ledger.slug());
+        return created;
     }
 
     @Override
@@ -77,7 +79,7 @@ public class EnvelopeServiceBean implements EnvelopeService {
                 .orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
         validateParent(ledger.id(), envelopeId, request.parentEnvelopeId());
 
-        return envelopeRepository.update(
+        final var updated = envelopeRepository.update(
                 ledger.id(),
                 envelopeId,
                 request.name(),
@@ -87,6 +89,8 @@ public class EnvelopeServiceBean implements EnvelopeService {
                 request.status(),
                 request.parentEnvelopeId()
         );
+        log.info("Updated envelope {} in ledger {}", envelopeId, ledger.slug());
+        return updated;
     }
 
     @Override
@@ -117,6 +121,8 @@ public class EnvelopeServiceBean implements EnvelopeService {
             // Delete the envelope
             envelopeRepository.delete(ledger.id(), id);
         }
+        log.info("Deleted envelope {} and {} descendant(s) in ledger {}",
+                envelopeId, envelopeIdsToDelete.size() - 1, ledger.slug());
     }
 
     @Override
@@ -127,7 +133,7 @@ public class EnvelopeServiceBean implements EnvelopeService {
         envelopeRepository.findById(ledger.id(), envelopeId)
                 .orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
 
-        return allocationRepository.upsert(
+        final var allocation = allocationRepository.upsert(
                 envelopeId,
                 request.year(),
                 request.month(),
@@ -135,6 +141,9 @@ public class EnvelopeServiceBean implements EnvelopeService {
                 request.notes(),
                 Instant.now(clock)
         );
+        log.info("Allocated envelope {} for {}-{} in ledger {}",
+                envelopeId, request.year(), String.format("%02d", request.month()), ledger.slug());
+        return allocation;
     }
 
     @Override
@@ -199,6 +208,7 @@ public class EnvelopeServiceBean implements EnvelopeService {
         }
 
         mappingRepository.setMappingsForEnvelope(envelopeId, accountIds);
+        log.info("Mapped {} account(s) to envelope {} in ledger {}", accountIds.size(), envelopeId, ledger.slug());
     }
 
     @Override

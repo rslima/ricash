@@ -7,7 +7,6 @@ import com.rslima.ricash.web.Pages;
 import java.util.List;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
@@ -32,7 +31,6 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 @RestController
 @RequestMapping(value = "/v1/ledgers/{ledgerSlug}/transactions", produces = JSON_API_VALUE)
 @RequiredArgsConstructor
-@Slf4j
 public class TransactionController {
 
     private final TransactionService transactionService;
