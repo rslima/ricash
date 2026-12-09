@@ -108,6 +108,9 @@ The `api/compose.yaml` defines required services:
 
 Services start automatically with `spring-boot:run` via spring-boot-docker-compose support.
 
+## Observability
+- Platform alerts are Terraform (`infra/app.tf` app-spec `alert` blocks, `infra/monitoring.tf` uptime check and database policies), emailed to `alert_emails`. They cover what the app cannot report itself: failed deploys, restarts, CPU/memory, the public health endpoint being down or slow, the TLS certificate, and database CPU/memory/disk. Thresholds are first guesses; tune them from the baseline rather than silencing them
+
 ## Database Migrations
 - Located in `api/src/main/resources/db/migration/`
 - Flyway naming convention: V{version}__{description}.sql

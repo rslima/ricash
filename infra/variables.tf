@@ -39,6 +39,16 @@ variable "auth0_admin_user_ids" {
   default     = []
 }
 
+variable "alert_emails" {
+  description = "Where platform alerts go (app, uptime and database). DigitalOcean only delivers to verified emails of the team's members"
+  type        = list(string)
+
+  validation {
+    condition     = length(var.alert_emails) > 0
+    error_message = "alert_emails must list at least one address: otherwise every alert goes nowhere."
+  }
+}
+
 variable "eodhd_api_token" {
   description = "EODHD API token: the API fetches instrument prices and exchange rates with it"
   type        = string
