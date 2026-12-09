@@ -4,6 +4,8 @@ import com.rslima.ricash.configuration.InstrumentPriceProviderProperties;
 import com.rslima.ricash.ledgers.LedgerRef;
 import com.rslima.ricash.ledgers.LedgerAccess;
 import com.rslima.ricash.ledgers.LedgerRepository;
+import com.rslima.ricash.ledgers.ProviderItemCounter;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -51,6 +53,8 @@ class InstrumentPriceServiceBeanTest {
 
     private InstrumentPriceServiceBean priceService;
 
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+
     private static final String USER_ID = "test-user";
     private static final String LEDGER_ID = "ledger-id";
     private static final String LEDGER_SLUG = "test-ledger";
@@ -62,7 +66,14 @@ class InstrumentPriceServiceBeanTest {
     void setUp() {
         priceService = new InstrumentPriceServiceBean(
                 instrumentPriceRepository, instrumentRepository, new LedgerAccess(ledgerRepository),
-                eodhdPriceService, new InstrumentPriceProviderProperties(null, null, 0L), CLOCK);
+                eodhdPriceService, new InstrumentPriceProviderProperties(null, null, 0L), CLOCK,
+                new ProviderItemCounter(meterRegistry));
+    }
+
+    /** What the sweep counted under {@code ricash.provider.items} for one job and result. */
+    private double items(String job, String result) {
+        var counter = meterRegistry.find(ProviderItemCounter.METRIC).tags("job", job, "result", result).counter();
+        return counter == null ? 0 : counter.count();
     }
 
     private void givenLedgerExists() {
@@ -278,6 +289,8 @@ class InstrumentPriceServiceBeanTest {
         when(instrumentPriceRepository.save(any(InstrumentPrice.class))).thenAnswer(inv -> inv.getArgument(0));
 
         assertThat(priceService.refreshAllActivePrices()).isEqualTo(1);
+        assertThat(items("instrument-price-refresh", "failed")).isEqualTo(1);
+        assertThat(items("instrument-price-refresh", "refreshed")).isEqualTo(1);
     }
 
     @Test
@@ -295,7 +308,8 @@ class InstrumentPriceServiceBeanTest {
     void refreshAllActivePrices_interrupted_abortsSweepAndRestoresFlag() {
         var throttled = new InstrumentPriceServiceBean(
                 instrumentPriceRepository, instrumentRepository, new LedgerAccess(ledgerRepository),
-                eodhdPriceService, new InstrumentPriceProviderProperties(null, null, 5L), CLOCK);
+                eodhdPriceService, new InstrumentPriceProviderProperties(null, null, 5L), CLOCK,
+                new ProviderItemCounter(meterRegistry));
         when(instrumentRepository.findAllActiveWithIsinSystemWide()).thenReturn(List.of(
                 instrumentWithIsin("instr-1", "ISIN000000A1"),
                 instrumentWithIsin("instr-2", "ISIN000000B2")));
@@ -383,6 +397,8 @@ class InstrumentPriceServiceBeanTest {
         });
 
         assertThat(priceService.refreshAllActivePrices()).isEqualTo(1);
+        assertThat(items("instrument-price-refresh", "failed")).isEqualTo(1);
+        assertThat(items("instrument-price-refresh", "refreshed")).isEqualTo(1);
         verify(instrumentPriceRepository, times(2)).save(any(InstrumentPrice.class));
     }
 
@@ -395,6 +411,8 @@ class InstrumentPriceServiceBeanTest {
                 new EodhdPriceService.Quote(DATE, BigDecimal.ZERO)));
 
         assertThat(priceService.refreshAllActivePrices()).isZero();
+        // Counted per instrument, though the listing was fetched once.
+        assertThat(items("instrument-price-refresh", "unavailable")).isEqualTo(2);
         verify(instrumentPriceRepository, times(0)).save(any(InstrumentPrice.class));
     }
 

@@ -1,6 +1,9 @@
 package com.rslima.ricash.ledgers.exchangerates;
 
 import com.rslima.ricash.ledgers.MonetaryAmount;
+import com.rslima.ricash.ledgers.ProviderItemCounter;
+import com.rslima.ricash.ledgers.ProviderItemCounter.Job;
+import com.rslima.ricash.ledgers.ProviderItemCounter.Result;
 
 import com.github.f4b6a3.uuid.UuidCreator;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +31,7 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
     private final ExchangeRateRepository exchangeRateRepository;
     private final ExternalExchangeRateService externalExchangeRateService;
     private final Clock clock;
+    private final ProviderItemCounter providerItems;
 
     private static final int RATE_SCALE = 6;
     private static final int AMOUNT_SCALE = 2;
@@ -162,15 +166,20 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
                 if (hasManualRateForToday(pair, today)) {
                     log.info("Skipping {} -> {}: today's rate was entered manually",
                         pair.fromCurrency(), pair.toCurrency());
+                    providerItems.count(Job.EXCHANGE_RATE_REFRESH, Result.SKIPPED);
                     continue;
                 }
                 // refreshRate already warns when the provider has no rate.
                 if (refreshRate(pair.fromCurrency(), pair.toCurrency(), today).isPresent()) {
                     refreshed++;
+                    providerItems.count(Job.EXCHANGE_RATE_REFRESH, Result.REFRESHED);
+                } else {
+                    providerItems.count(Job.EXCHANGE_RATE_REFRESH, Result.UNAVAILABLE);
                 }
             } catch (RuntimeException e) {
                 log.warn("Failed to refresh rate {} -> {}: {}",
                     pair.fromCurrency(), pair.toCurrency(), e.getMessage());
+                providerItems.count(Job.EXCHANGE_RATE_REFRESH, Result.FAILED);
             }
         }
         return refreshed;
@@ -222,6 +231,9 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
 
         log.info("Re-fetched stored exchange rates for {} pair(s): {} changed, {} unchanged, {} unavailable",
             byPair.size(), changed, unchanged, unavailable);
+        providerItems.count(Job.EXCHANGE_RATE_REFETCH, Result.CHANGED, changed);
+        providerItems.count(Job.EXCHANGE_RATE_REFETCH, Result.UNCHANGED, unchanged);
+        providerItems.count(Job.EXCHANGE_RATE_REFETCH, Result.UNAVAILABLE, unavailable);
         return new StoredRatesRefetch(byPair.size(), changed, unchanged, unavailable);
     }
 

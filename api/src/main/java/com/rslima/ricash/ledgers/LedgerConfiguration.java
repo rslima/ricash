@@ -42,6 +42,7 @@ import com.rslima.ricash.users.UserRepository;
 import com.rslima.ricash.configuration.ExchangeRateProviderProperties;
 import com.rslima.ricash.configuration.InstrumentPriceProviderProperties;
 import com.rslima.ricash.sql.SqlFiles;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -84,6 +85,11 @@ public class LedgerConfiguration {
     }
 
     @Bean
+    public ProviderItemCounter providerItemCounter(MeterRegistry meterRegistry) {
+        return new ProviderItemCounter(meterRegistry);
+    }
+
+    @Bean
     public ExternalExchangeRateService externalExchangeRateService(
             RestClient.Builder restClientBuilder,
             ExchangeRateProviderProperties exchangeRateProviderProperties
@@ -122,10 +128,11 @@ public class LedgerConfiguration {
             LedgerAccess ledgerAccess,
             EodhdPriceService eodhdPriceService,
             InstrumentPriceProviderProperties instrumentPriceProviderProperties,
-            Clock clock
+            Clock clock,
+            ProviderItemCounter providerItemCounter
     ) {
         return new InstrumentPriceServiceBean(instrumentPriceRepository, instrumentRepository, ledgerAccess,
-                eodhdPriceService, instrumentPriceProviderProperties, clock);
+                eodhdPriceService, instrumentPriceProviderProperties, clock, providerItemCounter);
     }
 
     @Bean
@@ -218,13 +225,14 @@ public class LedgerConfiguration {
     @Bean
     public ExchangeRateService exchangeRateService(
             ExchangeRateRepository exchangeRateRepository,
-            ExternalExchangeRateService externalExchangeRateService
+            ExternalExchangeRateService externalExchangeRateService,
+            ProviderItemCounter providerItemCounter
     ) {
         // The rate sweep stamps rows with "today" in the zone its cron fires
         // in (see ExchangeRateRefreshScheduler) so rates land on the right
         // calendar date whatever the server timezone is.
         return new ExchangeRateServiceBean(exchangeRateRepository, externalExchangeRateService,
-                Clock.system(ZoneId.of("America/Sao_Paulo")));
+                Clock.system(ZoneId.of("America/Sao_Paulo")), providerItemCounter);
     }
 
     @Bean

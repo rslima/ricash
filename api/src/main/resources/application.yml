@@ -18,6 +18,63 @@ management:
       probes:
         enabled: true
 
+  # Telemetry over OTLP: Grafana Cloud in prod (endpoint and credentials from
+  # infra/app.tf), a local Grafana when you run one (README). Off unless
+  # OTLP_EXPORT_ENABLED=true, so dev and tests never call out. What gets
+  # recorded and scrubbed is in telemetry/TelemetryConfiguration.
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+        url: ${OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
+        headers:
+          Authorization: ${OTLP_AUTHORIZATION:}
+  tracing:
+    sampling:
+      # Every request: traffic is tiny, and a sampled-out trace would be the
+      # one a user's Error ID points at.
+      probability: 1.0
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  opentelemetry:
+    # Boot would otherwise map OTEL_* environment variables (Grafana's setup
+    # page suggests exporting them) over this file, endpoint and credentials
+    # included, so a dev run would report to whatever stack the shell points
+    # at. The OTLP_* variables here are the only switch.
+    map-environment-variables: false
+    resource-attributes:
+      "[service.name]": ricash-api
+      "[deployment.environment.name]": development
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+          headers:
+            Authorization: ${OTLP_AUTHORIZATION:}
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTLP_ENDPOINT:http://localhost:4318}/v1/logs
+          headers:
+            Authorization: ${OTLP_AUTHORIZATION:}
+  observations:
+    enable:
+      # Spring Security would add a span per filter-chain stage to every
+      # request; the server span already has its status and duration.
+      "[spring.security]": false
+  metrics:
+    distribution:
+      # A few fixed latency buckets (enough for a p95 in PromQL) rather than
+      # full histograms, to stay far below the free tier's series limit.
+      slo:
+        "[http.server.requests]": 100ms,250ms,500ms,1s,2500ms,5s
+        "[http.client.requests]": 250ms,500ms,1s,2500ms,5s,10s
+
 spring:
   # Java 25: request handling and @Scheduled tasks run on virtual threads;
   # blocking JDBC and RestClient calls no longer tie up platform threads.
@@ -48,6 +105,13 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: http://localhost:9180/realms/Ricash
+# A span per SQL statement (datasource-micrometer): the statement text only,
+# never its parameter values; no connection or result-set spans.
+jdbc:
+  includes: query
+  datasource-proxy:
+    include-parameter-values: false
+
 ricash:
   security:
     jwt:

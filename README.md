@@ -63,6 +63,18 @@ Optional environment variables for the backend in dev:
 | Variable | Purpose |
 |----------|---------|
 | `EODHD_API_TOKEN` | Enables instrument price and exchange rate fetching from EODHD. When blank, fetches are skipped with a warning. |
+| `OTLP_EXPORT_ENABLED` | `true` sends metrics, traces and logs over OTLP. Off by default, so dev and tests never call out. |
+| `OTLP_ENDPOINT` | Where they go; defaults to `http://localhost:4318` |
+| `OTLP_AUTHORIZATION` | `Authorization` header value for the OTLP endpoint, if it needs one |
+
+To see the API's telemetry locally, run Grafana's all-in-one image, then start the API with export on and open `http://localhost:3000` (Explore: Prometheus for metrics, Tempo for traces, Loki for logs):
+
+```bash
+docker run --rm -p 3000:3000 -p 4318:4318 grafana/otel-lgtm
+OTLP_EXPORT_ENABLED=true ./mvnw spring-boot:run
+```
+
+`OTEL_*` environment variables (such as the ones Grafana Cloud's setup page suggests) are ignored, so a shell set up for another tool cannot send this app's telemetry anywhere.
 
 ### 2. Frontend
 
@@ -164,6 +176,8 @@ Platform alerts are part of that Terraform and go by email to `alert_emails`, wh
 - Uptime check on `https://<app_domain>/api/actuator/health` from three regions: down everywhere for 2 minutes, slower than 2 s for 10 minutes, or a certificate expiring within 14 days.
 - Managed database: CPU above 85%, memory above 90% or disk above 80%.
 
+The API sends its metrics, traces and logs to Grafana Cloud over OTLP, with the stack's OTLP endpoint, instance ID and an access policy token (metrics, logs and traces write scopes) from `grafana_otlp_endpoint`, `grafana_otlp_instance_id` and `grafana_otlp_token`. Find them in the Grafana Cloud portal: your stack, OpenTelemetry, Configure.
+
 Production configuration for the API comes from `application-prod.yml` and these environment variables:
 
 | Variable | Purpose |
@@ -172,6 +186,7 @@ Production configuration for the API comes from `application-prod.yml` and these
 | `AUTH0_ISSUER_URI`, `AUTH0_AUDIENCE` | JWT issuer and required audience |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins |
 | `EODHD_API_TOKEN` | Instrument price and exchange rate provider token |
+| `OTLP_EXPORT_ENABLED`, `OTLP_ENDPOINT`, `OTLP_AUTHORIZATION` | Telemetry export to Grafana Cloud |
 
 ## Contributing
 

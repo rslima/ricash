@@ -60,6 +60,37 @@ variable "eodhd_api_token" {
   }
 }
 
+variable "grafana_otlp_endpoint" {
+  description = "Grafana Cloud OTLP gateway (stack > OpenTelemetry > Configure), e.g. https://otlp-gateway-prod-us-west-0.grafana.net/otlp"
+  type        = string
+
+  validation {
+    condition     = can(regex("^https://", var.grafana_otlp_endpoint))
+    error_message = "grafana_otlp_endpoint must be the stack's https:// OTLP gateway URL, ending in /otlp."
+  }
+}
+
+variable "grafana_otlp_instance_id" {
+  description = "Grafana Cloud stack instance ID, shown next to the OTLP endpoint"
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.grafana_otlp_instance_id))
+    error_message = "grafana_otlp_instance_id must be the stack's numeric instance ID."
+  }
+}
+
+variable "grafana_otlp_token" {
+  description = "Grafana Cloud access policy token with metrics, logs and traces write scopes"
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(trimspace(var.grafana_otlp_token)) > 0
+    error_message = "grafana_otlp_token must be set: without it Grafana Cloud rejects every export."
+  }
+}
+
 variable "app_domain" {
   description = "The app's public domain (e.g. ricash.app): Auth0 callbacks, CORS and the frontend's API URL derive from it"
   type        = string

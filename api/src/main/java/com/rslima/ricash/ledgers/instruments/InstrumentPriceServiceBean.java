@@ -2,6 +2,9 @@ package com.rslima.ricash.ledgers.instruments;
 
 import com.rslima.ricash.configuration.InstrumentPriceProviderProperties;
 import com.rslima.ricash.ledgers.LedgerAccess;
+import com.rslima.ricash.ledgers.ProviderItemCounter;
+import com.rslima.ricash.ledgers.ProviderItemCounter.Job;
+import com.rslima.ricash.ledgers.ProviderItemCounter.Result;
 
 import com.github.f4b6a3.uuid.UuidCreator;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +34,7 @@ public class InstrumentPriceServiceBean implements InstrumentPriceService {
     private final EodhdPriceService eodhdPriceService;
     private final InstrumentPriceProviderProperties properties;
     private final Clock clock;
+    private final ProviderItemCounter providerItems;
 
     private static final int PRICE_SCALE = 6;
     private static final String SOURCE_EODHD = "EODHD";
@@ -142,11 +146,13 @@ public class InstrumentPriceServiceBean implements InstrumentPriceService {
             } catch (RuntimeException e) {
                 log.warn("Failed to fetch prices for ISIN {} in {}: {}",
                     representative.isin(), representative.currency(), e.getMessage());
+                providerItems.count(Job.INSTRUMENT_PRICE_REFRESH, Result.FAILED, sharing.size());
                 continue;
             }
             if (quotes.isEmpty()) {
                 log.warn("No price available for ISIN {} in {} ({} instrument(s))",
                     representative.isin(), representative.currency(), sharing.size());
+                providerItems.count(Job.INSTRUMENT_PRICE_REFRESH, Result.UNAVAILABLE, sharing.size());
                 continue;
             }
 
@@ -154,10 +160,12 @@ public class InstrumentPriceServiceBean implements InstrumentPriceService {
                 try {
                     saveQuotes(instrument, quotes);
                     refreshed++;
+                    providerItems.count(Job.INSTRUMENT_PRICE_REFRESH, Result.REFRESHED);
                 } catch (RuntimeException e) {
                     // E.g. the instrument was deleted mid-sweep; the others still get their prices.
                     log.warn("Failed to save prices for instrument {} (ISIN {}): {}",
                         instrument.id(), instrument.isin(), e.getMessage());
+                    providerItems.count(Job.INSTRUMENT_PRICE_REFRESH, Result.FAILED);
                 }
             }
         }

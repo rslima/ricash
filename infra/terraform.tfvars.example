@@ -8,5 +8,10 @@ auth0_admin_user_ids = []
 eodhd_api_token     = ""
 # Verified emails of DigitalOcean team members; platform alerts go here.
 alert_emails = []
+# Grafana Cloud stack > OpenTelemetry > Configure: the API exports metrics,
+# traces and logs there. The token needs metrics, logs and traces write scopes.
+grafana_otlp_endpoint    = "https://otlp-gateway-prod-us-west-0.grafana.net/otlp"
+grafana_otlp_instance_id = ""
+grafana_otlp_token       = ""
 app_domain          = "ricash.app"
 environment         = "production"
