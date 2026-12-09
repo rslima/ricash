@@ -487,6 +487,7 @@
     "deleteFailed": "Failed to delete. Please try again.",
     "copyFailed": "Couldn't copy the error ID",
     "fetchRateFailed": "Could not fetch a rate for this currency pair and date. The provider may not have it.",
+    "copyFromLedgerFailed": "Failed to copy. Please try again.",
     "exportFailed": "Failed to export transactions",
     "requestId": "Error ID: {{id}}",
     "copyRequestId": "Copy ID",

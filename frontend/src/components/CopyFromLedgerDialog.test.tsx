@@ -102,13 +102,14 @@ describe("CopyFromLedgerDialog", () => {
 
   it("stays open and reports a failed copy", async () => {
     const user = userEvent.setup()
-    const onCopy = vi.fn().mockRejectedValue(new ApiError(500, "boom"))
+    const onCopy = vi.fn().mockRejectedValue(new ApiError(400, "Bad Request", "Source ledger not found: household"))
     const onOpenChange = renderDialog(onCopy)
 
     await chooseSource(user, "Household")
     await user.click(screen.getByRole("button", { name: "Copy Accounts" }))
 
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("Failed to copy. Please try again.")
     expect(onOpenChange).not.toHaveBeenCalledWith(false)
   })
 })

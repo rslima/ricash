@@ -487,6 +487,7 @@
     "deleteFailed": "Falha ao excluir. Por favor, tente novamente.",
     "copyFailed": "Não foi possível copiar o ID do erro",
     "fetchRateFailed": "Não foi possível buscar uma taxa para este par de moedas e data. O provedor pode não tê-la.",
+    "copyFromLedgerFailed": "Falha ao copiar. Tente novamente.",
     "exportFailed": "Falha ao exportar transações",
     "requestId": "ID do erro: {{id}}",
     "copyRequestId": "Copiar ID",

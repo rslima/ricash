@@ -64,7 +64,7 @@ export function CopyFromLedgerDialog({
       toast.success(data.length > 0 ? t(`${textKey}.copied`, { count: data.length }) : t(`${textKey}.nothingToCopy`))
       handleOpenChange(false)
     } catch (error) {
-      handleError(error, "copyFailed")
+      handleError(error, "copyFromLedgerFailed")
     }
   }
 
