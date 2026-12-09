@@ -17,6 +17,9 @@ ricash:
     jwt:
       principal-claim-name: preferred_username
       audience: ${AUTH0_AUDIENCE}
+      # Set by the post-login action in infra/auth0.tf (one flat claim whose
+      # name contains dots, hence the one-element list).
+      roles-claim: ["https://ricash.app/roles"]
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS}
 

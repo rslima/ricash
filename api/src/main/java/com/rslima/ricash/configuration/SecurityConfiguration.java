@@ -28,6 +28,7 @@ import java.util.Collection;
 import java.util.List;
 
 import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.security.config.http.SessionCreationPolicy.STATELESS;
 
 @EnableWebSecurity
@@ -53,6 +54,10 @@ public class SecurityConfiguration {
                                 .requestMatchers(GET, "/index.html").permitAll()
                                 .requestMatchers(GET, "/actuator/health",
                                         "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
+                                // Re-reads every stored provider rate, for every user, and
+                                // spends the shared EODHD quota: admins only.
+                                .requestMatchers(POST, "/v1/exchange-rates/refetch")
+                                .hasRole(AuthenticatedUser.ADMIN_ROLE)
                                 .anyRequest().authenticated())
                 .oauth2ResourceServer(rs -> rs
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter()))
@@ -101,9 +106,10 @@ public class SecurityConfiguration {
     public Converter<Jwt, AbstractAuthenticationToken> jwtConverter() {
         JwtAuthenticationConverter jwtAuthenticationConverter = new JwtAuthenticationConverter();
         jwtAuthenticationConverter.setPrincipalClaimName(jwtClaimProperties.principalClaimName());
-        // No role-based access control (roles were dropped in V10): every
-        // authenticated user has the same rights, so no authorities are mapped.
-        jwtAuthenticationConverter.setJwtGrantedAuthoritiesConverter(jwt -> List.of());
+        // Roles come from the identity provider's token, never the database
+        // (the role tables were dropped in V10). Scopes are not mapped.
+        jwtAuthenticationConverter.setJwtGrantedAuthoritiesConverter(
+                new JwtRolesConverter(jwtClaimProperties.rolesClaim()));
 
         return jwtAuthenticationConverter;
     }

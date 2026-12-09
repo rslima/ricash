@@ -54,6 +54,7 @@ Flyway migrations in `api/src/main/resources/db/migration` run on startup. The A
 1. Create a realm called `Ricash`.
 2. Add a public client with client id `ricash-frontend`, valid redirect URIs `http://localhost:5173/*` and web origins `http://localhost:5173`.
 3. Add a user with a password, email verified, and no required actions.
+4. Optional, for the admin-only actions (the Exchange Rates page's Re-fetch Provider Rates button): create a realm role called `admin` and assign it to that user. Sign out and in again to pick it up.
 
 The realm persists across `docker stop` and `docker start`, but not across removing the container.
 
@@ -155,7 +156,7 @@ List endpoints paginate with `page[number]` and `page[size]` (default size 20). 
 
 CI runs on pushes and pull requests to `develop` and `master`, scoped by path so backend and frontend changes trigger their own workflow. The backend workflow runs `./mvnw verify` and packages the jar. The frontend workflow lints, builds and runs Vitest.
 
-The deploy jobs build a Docker image, push it to the DigitalOcean container registry and trigger an App Platform deployment. The infrastructure itself is described in `infra/` with Terraform: copy `terraform.tfvars.example`, fill in the DigitalOcean, Auth0 and EODHD credentials, and apply.
+The deploy jobs build a Docker image, push it to the DigitalOcean container registry and trigger an App Platform deployment. The infrastructure itself is described in `infra/` with Terraform: copy `terraform.tfvars.example`, fill in the DigitalOcean, Auth0 and EODHD credentials, and apply. `auth0_admin_user_ids` lists the Auth0 users given the `admin` role.
 
 Production configuration for the API comes from `application-prod.yml` and these environment variables:
 

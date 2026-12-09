@@ -1,0 +1,24 @@
+import { describe, it, expect, vi } from "vitest"
+import { getCurrentUser } from "./currentUser"
+import { apiClient } from "./client"
+import type { CurrentUserResource, JsonApiResponse } from "./types"
+
+vi.mock("./client", () => ({
+  apiClient: {
+    get: vi.fn(),
+  },
+}))
+
+describe("getCurrentUser", () => {
+  it("fetches the signed-in user", async () => {
+    const mockResponse: JsonApiResponse<CurrentUserResource> = {
+      data: { type: "users", id: "someone", attributes: { admin: true } },
+    }
+    vi.mocked(apiClient.get).mockResolvedValueOnce(mockResponse)
+
+    const result = await getCurrentUser()
+
+    expect(apiClient.get).toHaveBeenCalledWith("/me")
+    expect(result.data.attributes.admin).toBe(true)
+  })
+})

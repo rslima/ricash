@@ -32,6 +32,7 @@ import {
   useFetchExchangeRate,
   useRefetchExchangeRates,
 } from "@/api/exchangeRates.hooks"
+import { useIsAdmin } from "@/api/currentUser.hooks"
 import { formatDate } from "@/lib/utils"
 import { TrendingUp, Plus, Trash2, Download, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
@@ -71,6 +72,8 @@ export function ExchangeRates() {
   const fetchExchangeRateMutation = useFetchExchangeRate()
   const refetchExchangeRatesMutation = useRefetchExchangeRates()
   const [isRefetchDialogOpen, setIsRefetchDialogOpen] = useState(false)
+  // The re-fetch is admin-only (the API answers 403 otherwise).
+  const isAdmin = useIsAdmin(isAuthenticated)
 
   // Surface fetch failures as a toast (mutations report their own errors inline).
   useEffect(() => {
@@ -200,10 +203,12 @@ export function ExchangeRates() {
           <p className="text-muted-foreground">{t("exchangeRates.description")}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setIsRefetchDialogOpen(true)}>
-            <RefreshCw className="mr-2 h-4 w-4" />
-            {t("exchangeRates.refetch.button")}
-          </Button>
+          {isAdmin && (
+            <Button variant="outline" onClick={() => setIsRefetchDialogOpen(true)}>
+              <RefreshCw className="mr-2 h-4 w-4" />
+              {t("exchangeRates.refetch.button")}
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setIsFetchDialogOpen(true)}>
             <Download className="mr-2 h-4 w-4" />
             {t("exchangeRates.fetchRate")}

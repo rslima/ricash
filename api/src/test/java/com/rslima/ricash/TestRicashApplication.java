@@ -2,6 +2,7 @@ package com.rslima.ricash;
 
 import com.rslima.ricash.configuration.CorsProperties;
 import com.rslima.ricash.configuration.JwtClaimProperties;
+import com.rslima.ricash.testsupport.WebTestConfiguration;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -30,7 +31,7 @@ public class TestRicashApplication {
 
 	@Bean
 	JwtClaimProperties jwtClaimProperties() {
-		return new JwtClaimProperties("preferred_username", "");
+		return new JwtClaimProperties("preferred_username", "", WebTestConfiguration.ROLES_CLAIM);
 	}
 
 	@Bean

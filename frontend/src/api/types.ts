@@ -32,6 +32,14 @@ export type JsonApiListResponse<T> = JsonApiResponse<T[]>
 
 // Domain types
 
+/** GET /me: the caller as the API sees them, read from their access token. */
+export interface CurrentUserAttributes {
+  /** Holds the identity provider's admin role (unlocks admin-only actions). */
+  admin: boolean
+}
+
+export type CurrentUserResource = JsonApiResource<"users", CurrentUserAttributes>
+
 export interface LedgerAttributes {
   slug: string
   name: string
