@@ -116,6 +116,20 @@ resource "digitalocean_app" "ricash" {
         value = var.eodhd_api_token
         type  = "SECRET"
       }
+      # Metrics, traces and logs over OTLP to Grafana Cloud (application.yml).
+      env {
+        key   = "OTLP_EXPORT_ENABLED"
+        value = "true"
+      }
+      env {
+        key   = "OTLP_ENDPOINT"
+        value = trimsuffix(var.grafana_otlp_endpoint, "/")
+      }
+      env {
+        key   = "OTLP_AUTHORIZATION"
+        value = "Basic ${base64encode("${var.grafana_otlp_instance_id}:${var.grafana_otlp_token}")}"
+        type  = "SECRET"
+      }
     }
 
     # Frontend static site

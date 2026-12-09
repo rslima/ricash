@@ -23,6 +23,11 @@ ricash:
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS}
 
+management:
+  opentelemetry:
+    resource-attributes:
+      "[deployment.environment.name]": production
+
 logging:
   structured:
     format:

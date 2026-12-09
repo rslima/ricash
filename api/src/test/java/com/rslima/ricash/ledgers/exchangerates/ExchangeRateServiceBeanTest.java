@@ -1,7 +1,9 @@
 package com.rslima.ricash.ledgers.exchangerates;
 
 import com.rslima.ricash.ledgers.MonetaryAmount;
+import com.rslima.ricash.ledgers.ProviderItemCounter;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +38,8 @@ class ExchangeRateServiceBeanTest {
 
     private ExchangeRateServiceBean exchangeRateService;
 
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+
     private static final LocalDate DATE = LocalDate.of(2026, 1, 15);
 
     /**
@@ -50,7 +54,13 @@ class ExchangeRateServiceBeanTest {
     @BeforeEach
     void setUp() {
         exchangeRateService = new ExchangeRateServiceBean(exchangeRateRepository, externalExchangeRateService,
-                FIXED_CLOCK);
+                FIXED_CLOCK, new ProviderItemCounter(meterRegistry));
+    }
+
+    /** What the sweep counted under {@code ricash.provider.items} for one job and result. */
+    private double items(String job, String result) {
+        var counter = meterRegistry.find(ProviderItemCounter.METRIC).tags("job", job, "result", result).counter();
+        return counter == null ? 0 : counter.count();
     }
 
     // --- chart tests ---
@@ -265,6 +275,7 @@ class ExchangeRateServiceBeanTest {
         when(exchangeRateRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isEqualTo(2);
+        assertThat(items("exchange-rate-refresh", "refreshed")).isEqualTo(2);
 
         var captor = ArgumentCaptor.forClass(ExchangeRate.class);
         verify(exchangeRateRepository, times(2)).save(captor.capture());
@@ -282,6 +293,7 @@ class ExchangeRateServiceBeanTest {
                 new ExchangeRate("id", "USD", "BRL", new BigDecimal("5.60"), TODAY, "MANUAL", Instant.now())));
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isZero();
+        assertThat(items("exchange-rate-refresh", "skipped")).isEqualTo(1);
 
         // The user's rate for today must survive the sweep untouched.
         verifyNoInteractions(externalExchangeRateService);
@@ -313,6 +325,8 @@ class ExchangeRateServiceBeanTest {
         when(exchangeRateRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isEqualTo(1);
+        assertThat(items("exchange-rate-refresh", "failed")).isEqualTo(1);
+        assertThat(items("exchange-rate-refresh", "refreshed")).isEqualTo(1);
     }
 
     @Test
@@ -322,6 +336,7 @@ class ExchangeRateServiceBeanTest {
         when(externalExchangeRateService.fetchRate("USD", "XXX", TODAY)).thenReturn(Optional.empty());
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isZero();
+        assertThat(items("exchange-rate-refresh", "unavailable")).isEqualTo(1);
         verify(exchangeRateRepository, never()).save(any());
     }
 
@@ -355,6 +370,9 @@ class ExchangeRateServiceBeanTest {
         var result = exchangeRateService.refetchStoredRates();
 
         assertThat(result).isEqualTo(new StoredRatesRefetch(2, 1, 1, 1));
+        assertThat(items("exchange-rate-refetch", "changed")).isEqualTo(1);
+        assertThat(items("exchange-rate-refetch", "unchanged")).isEqualTo(1);
+        assertThat(items("exchange-rate-refetch", "unavailable")).isEqualTo(1);
         verify(exchangeRateRepository).updateExternalRate("usd-dec1", new BigDecimal("5.568600"));
         verify(exchangeRateRepository, never()).updateExternalRate(eq("usd-jan12"), any());
         verify(exchangeRateRepository, never()).updateExternalRate(eq("eur-dec1"), any());
