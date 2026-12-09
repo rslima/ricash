@@ -21,7 +21,7 @@ Personal finance manager built on double-entry bookkeeping. Ricash tracks ledger
 - **Transactions**: double-entry with multiple entries per transaction. Debits and credits must balance per original currency. Includes description autocomplete, templates and export.
 - **Envelope budgeting**: envelopes mapped to accounts, monthly allocations, rollover with clamp-at-zero carry, budget summary and to-be-budgeted math.
 - **Reports**: balance summary, monthly report, income and expense breakdowns, category drill-downs.
-- **Exchange rates**: manual rates plus EODHD forex end-of-day rates, fetched on demand and by a daily refresh sweep.
+- **Exchange rates**: manual rates plus EODHD forex end-of-day rates, fetched on demand and by a daily refresh sweep, with a bulk re-fetch of every stored provider rate.
 - **Instruments and portfolio**: holdings, historical prices, portfolio positions, on-demand and daily price fetch by ISIN from EODHD.
 - **Auth**: OpenID Connect login in the frontend, JWT resource server in the backend. Keycloak in development, Auth0 in production.
 

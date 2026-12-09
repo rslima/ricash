@@ -16,11 +16,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -309,6 +311,67 @@ class ExchangeRateServiceBeanTest {
         when(exchangeRateRepository.findDistinctExternalPairs()).thenReturn(List.of());
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isZero();
+        verifyNoInteractions(externalExchangeRateService);
+    }
+
+    // --- refetchStoredRates tests ---
+
+    private static ExchangeRate external(String id, String from, String to, String rate, LocalDate date) {
+        return new ExchangeRate(id, from, to, new BigDecimal(rate), date, "EXTERNAL_API", Instant.now());
+    }
+
+    @Test
+    void refetchStoredRates_fetchesEachPairOnceAndOverwritesOnlyChangedRates() {
+        var jan12 = LocalDate.of(2026, 1, 12);
+        var dec1 = LocalDate.of(2026, 12, 1);
+        when(exchangeRateRepository.findAllExternal()).thenReturn(List.of(
+                external("usd-jan12", "USD", "BRL", "5.376000", jan12),
+                external("usd-dec1", "USD", "BRL", "5.376000", dec1),
+                external("eur-dec1", "EUR", "BRL", "6.100000", dec1)));
+        when(externalExchangeRateService.fetchRates("USD", "BRL", List.of(jan12, dec1)))
+                .thenReturn(Map.of(jan12, new BigDecimal("5.3760"), dec1, new BigDecimal("5.568600")));
+        when(externalExchangeRateService.fetchRates("EUR", "BRL", List.of(dec1))).thenReturn(Map.of());
+        when(exchangeRateRepository.updateExternalRate("usd-dec1", new BigDecimal("5.568600"))).thenReturn(1);
+
+        var result = exchangeRateService.refetchStoredRates();
+
+        assertThat(result).isEqualTo(new StoredRatesRefetch(2, 1, 1, 1));
+        verify(exchangeRateRepository).updateExternalRate("usd-dec1", new BigDecimal("5.568600"));
+        verify(exchangeRateRepository, never()).updateExternalRate(eq("usd-jan12"), any());
+        verify(exchangeRateRepository, never()).updateExternalRate(eq("eur-dec1"), any());
+        verify(exchangeRateRepository, never()).save(any());
+    }
+
+    @Test
+    void refetchStoredRates_providerFailureForOnePair_countsItUnavailableAndContinues() {
+        when(exchangeRateRepository.findAllExternal()).thenReturn(List.of(
+                external("usd", "USD", "BRL", "5.0", DATE),
+                external("eur", "EUR", "BRL", "6.0", DATE)));
+        when(externalExchangeRateService.fetchRates("USD", "BRL", List.of(DATE)))
+                .thenThrow(new IllegalStateException("boom"));
+        when(externalExchangeRateService.fetchRates("EUR", "BRL", List.of(DATE)))
+                .thenReturn(Map.of(DATE, new BigDecimal("6.2")));
+        when(exchangeRateRepository.updateExternalRate("eur", new BigDecimal("6.200000"))).thenReturn(1);
+
+        assertThat(exchangeRateService.refetchStoredRates()).isEqualTo(new StoredRatesRefetch(2, 1, 0, 1));
+    }
+
+    @Test
+    void refetchStoredRates_rateMadeManualMeanwhile_isLeftAlone() {
+        when(exchangeRateRepository.findAllExternal()).thenReturn(List.of(external("usd", "USD", "BRL", "5.0", DATE)));
+        when(externalExchangeRateService.fetchRates("USD", "BRL", List.of(DATE)))
+                .thenReturn(Map.of(DATE, new BigDecimal("5.5")));
+        // The guarded update matches nothing: the row is MANUAL now.
+        when(exchangeRateRepository.updateExternalRate("usd", new BigDecimal("5.500000"))).thenReturn(0);
+
+        assertThat(exchangeRateService.refetchStoredRates()).isEqualTo(new StoredRatesRefetch(1, 0, 1, 0));
+    }
+
+    @Test
+    void refetchStoredRates_nothingStored_callsNoProvider() {
+        when(exchangeRateRepository.findAllExternal()).thenReturn(List.of());
+
+        assertThat(exchangeRateService.refetchStoredRates()).isEqualTo(new StoredRatesRefetch(0, 0, 0, 0));
         verifyNoInteractions(externalExchangeRateService);
     }
 }

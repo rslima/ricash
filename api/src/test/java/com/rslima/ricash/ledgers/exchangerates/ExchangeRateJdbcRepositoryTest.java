@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @SpringBootTest
 @Import(TestRicashApplication.class)
@@ -58,6 +59,37 @@ class ExchangeRateJdbcRepositoryTest {
 
         assertThat(exchangeRateRepository.findDistinctExternalPairs()).containsExactly(
                 new CurrencyPair("USD", "BRL"));
+    }
+
+    @Test
+    void findAllExternal_listsProviderRatesByPairAndDate() {
+        exchangeRateRepository.save(rate("USD", "BRL", "5.75", LocalDate.of(2026, 7, 15), "EXTERNAL_API"));
+        exchangeRateRepository.save(rate("USD", "BRL", "5.70", LocalDate.of(2026, 7, 14), "EXTERNAL_API"));
+        exchangeRateRepository.save(rate("EUR", "BRL", "6.10", LocalDate.of(2026, 7, 15), "EXTERNAL_API"));
+        exchangeRateRepository.save(rate("GBP", "BRL", "7.00", LocalDate.of(2026, 7, 15), "MANUAL"));
+
+        assertThat(exchangeRateRepository.findAllExternal())
+                .extracting(ExchangeRate::fromCurrency, ExchangeRate::effectiveDate)
+                .containsExactly(
+                        tuple("EUR", LocalDate.of(2026, 7, 15)),
+                        tuple("USD", LocalDate.of(2026, 7, 14)),
+                        tuple("USD", LocalDate.of(2026, 7, 15)));
+    }
+
+    @Test
+    void updateExternalRate_overwritesProviderRatesOnly() {
+        var external = exchangeRateRepository.save(rate("USD", "BRL", "5.70", LocalDate.of(2026, 7, 14), "EXTERNAL_API"));
+        var manual = exchangeRateRepository.save(rate("USD", "BRL", "5.60", LocalDate.of(2026, 7, 15), "MANUAL"));
+
+        assertThat(exchangeRateRepository.updateExternalRate(external.id(), new BigDecimal("5.712300"))).isEqualTo(1);
+        assertThat(exchangeRateRepository.updateExternalRate(manual.id(), new BigDecimal("9.990000"))).isZero();
+
+        assertThat(exchangeRateRepository.findRate("USD", "BRL", LocalDate.of(2026, 7, 14)))
+                .get().extracting(ExchangeRate::rate, ExchangeRate::source)
+                .containsExactly(new BigDecimal("5.712300"), "EXTERNAL_API");
+        assertThat(exchangeRateRepository.findRate("USD", "BRL", LocalDate.of(2026, 7, 15)))
+                .get().extracting(ExchangeRate::rate, ExchangeRate::source)
+                .containsExactly(new BigDecimal("5.600000"), "MANUAL");
     }
 
     @Test

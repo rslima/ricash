@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { getExchangeRates, createExchangeRate, deleteExchangeRate } from "./exchangeRates"
+import { getExchangeRates, createExchangeRate, deleteExchangeRate, refetchExchangeRates } from "./exchangeRates"
 import { apiClient } from "./client"
 import type { JsonApiListResponse, JsonApiResponse, ExchangeRateResource } from "./types"
 
@@ -67,5 +67,23 @@ describe("deleteExchangeRate", () => {
     await deleteExchangeRate("rate-1")
 
     expect(apiClient.delete).toHaveBeenCalledWith("/exchange-rates/rate-1")
+  })
+})
+
+describe("refetchExchangeRates", () => {
+  it("posts to the refetch endpoint and returns the counts", async () => {
+    const mockResponse = {
+      data: {
+        type: "exchange-rate-refetches" as const,
+        id: "run-1",
+        attributes: { pairs: 1, changed: 2, unchanged: 0, unavailable: 0 },
+      },
+    }
+    vi.mocked(apiClient.post).mockResolvedValueOnce(mockResponse)
+
+    const result = await refetchExchangeRates()
+
+    expect(apiClient.post).toHaveBeenCalledWith("/exchange-rates/refetch")
+    expect(result.data.attributes.changed).toBe(2)
   })
 })

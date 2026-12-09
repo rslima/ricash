@@ -17,7 +17,14 @@ vi.mock("@/api/exchangeRates", () => ({
   createExchangeRate: vi.fn(),
   deleteExchangeRate: vi.fn(),
   fetchExchangeRate: vi.fn(),
+  refetchExchangeRates: vi.fn(),
 }))
+
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), success: vi.fn() },
+}))
+
+import { toast } from "sonner"
 
 import { useAuth } from "@/contexts/AuthContext"
 
@@ -265,6 +272,50 @@ describe("ExchangeRates", () => {
       expect(within(dialog).getByRole("button", { name: /fetch from api/i })).toBeDisabled()
 
       expect(exchangeRatesApi.fetchExchangeRate).not.toHaveBeenCalled()
+    })
+
+    it("re-fetches the stored provider rates after confirmation", async () => {
+      const user = userEvent.setup()
+      vi.mocked(exchangeRatesApi.getExchangeRates).mockResolvedValue({ data: [] })
+      vi.mocked(exchangeRatesApi.refetchExchangeRates).mockResolvedValueOnce({
+        data: {
+          type: "exchange-rate-refetches",
+          id: "run-1",
+          attributes: { pairs: 2, changed: 5, unchanged: 3, unavailable: 1 },
+        },
+      })
+
+      renderExchangeRates()
+
+      await user.click(screen.getByRole("button", { name: /re-fetch provider rates/i }))
+      const dialog = screen.getByRole("dialog")
+      expect(within(dialog).getByText(/Rates you entered manually are never touched/)).toBeInTheDocument()
+      expect(exchangeRatesApi.refetchExchangeRates).not.toHaveBeenCalled()
+
+      await user.click(within(dialog).getByRole("button", { name: "Re-fetch" }))
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "Provider rates re-fetched: 5 changed, 3 unchanged, 1 unavailable"
+        )
+      })
+      expect(exchangeRatesApi.refetchExchangeRates).toHaveBeenCalledTimes(1)
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    })
+
+    it("keeps the re-fetch dialog open and reports a failure", async () => {
+      const user = userEvent.setup()
+      vi.mocked(exchangeRatesApi.getExchangeRates).mockResolvedValue({ data: [] })
+      vi.mocked(exchangeRatesApi.refetchExchangeRates).mockRejectedValueOnce(new TypeError("Failed to fetch"))
+
+      renderExchangeRates()
+
+      await user.click(screen.getByRole("button", { name: /re-fetch provider rates/i }))
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Re-fetch" }))
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalled())
+      expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("Could not re-fetch the provider rates. Please try again.")
+      expect(screen.getByRole("dialog")).toBeInTheDocument()
     })
   })
 })

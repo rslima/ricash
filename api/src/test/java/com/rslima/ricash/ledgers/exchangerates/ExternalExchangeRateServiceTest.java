@@ -10,6 +10,8 @@ import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpMethod.GET;
@@ -166,6 +168,66 @@ class ExternalExchangeRateServiceTest {
         var rate = service.fetchRate("USD", "BRL", FRIDAY);
 
         assertThat(rate).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void fetchRates_requestsThePairsWholeRangeOnce() {
+        LocalDate jan12 = LocalDate.of(2026, 1, 12);
+        LocalDate sunday = LocalDate.of(2026, 2, 1);
+        server.expect(requestToUriTemplate(EOD_URL, "USDBRL.FOREX", TOKEN, "2026-01-02", "2026-02-01"))
+                .andRespond(withSuccess(bars(
+                        bar("2026-01-09", "5.0"),
+                        bar("2026-01-12", "5.1"),
+                        bar("2026-01-29", "5.2"),
+                        bar("2026-01-30", "5.3")), MediaType.APPLICATION_JSON));
+
+        var rates = service.fetchRates("USD", "BRL", List.of(FRIDAY, sunday, jan12));
+
+        assertThat(rates).containsExactlyInAnyOrderEntriesOf(Map.of(
+                jan12, new BigDecimal("5.100000"),
+                FRIDAY, new BigDecimal("5.300000"),
+                sunday, new BigDecimal("5.300000")));
+        server.verify();
+    }
+
+    @Test
+    void fetchRates_dateWhoseLastBarIsOutsideTheLookback_isLeftOut() {
+        LocalDate jan10 = LocalDate.of(2026, 1, 10);
+        LocalDate jan25 = LocalDate.of(2026, 1, 25);
+        server.expect(requestToUriTemplate(EOD_URL, "USDBRL.FOREX", TOKEN, "2025-12-31", "2026-01-30"))
+                .andRespond(withSuccess(bars(
+                        bar("2025-12-31", "4.9"),
+                        bar("2026-01-30", "5.3")), MediaType.APPLICATION_JSON));
+
+        var rates = service.fetchRates("USD", "BRL", List.of(jan10, jan25, FRIDAY));
+
+        // Jan 25's latest bar (Dec 31) is more than 10 days earlier.
+        assertThat(rates).containsOnlyKeys(jan10, FRIDAY);
+        assertThat(rates.get(jan10)).isEqualByComparingTo("4.9");
+    }
+
+    @Test
+    void fetchRates_fallsBackToTheInversePairForTheWholeRange() {
+        LocalDate thursday = FRIDAY.minusDays(1);
+        server.expect(requestToUriTemplate(EOD_URL, "BRLUSD.FOREX", TOKEN, "2026-01-19", "2026-01-30"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        server.expect(requestToUriTemplate(EOD_URL, "USDBRL.FOREX", TOKEN, "2026-01-19", "2026-01-30"))
+                .andRespond(withSuccess(bars(
+                        bar("2026-01-29", "4"),
+                        bar("2026-01-30", "5")), MediaType.APPLICATION_JSON));
+
+        var rates = service.fetchRates("BRL", "USD", List.of(thursday, FRIDAY));
+
+        assertThat(rates).containsExactlyInAnyOrderEntriesOf(Map.of(
+                thursday, new BigDecimal("0.250000"),
+                FRIDAY, new BigDecimal("0.200000")));
+        server.verify();
+    }
+
+    @Test
+    void fetchRates_noDates_makesNoRequest() {
+        assertThat(service.fetchRates("USD", "BRL", List.of())).isEmpty();
         server.verify();
     }
 }

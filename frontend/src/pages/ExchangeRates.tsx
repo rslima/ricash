@@ -25,9 +25,16 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { useAuth } from "@/contexts/AuthContext"
-import { useExchangeRates, useCreateExchangeRate, useDeleteExchangeRate, useFetchExchangeRate } from "@/api/exchangeRates.hooks"
+import {
+  useExchangeRates,
+  useCreateExchangeRate,
+  useDeleteExchangeRate,
+  useFetchExchangeRate,
+  useRefetchExchangeRates,
+} from "@/api/exchangeRates.hooks"
 import { formatDate } from "@/lib/utils"
-import { TrendingUp, Plus, Trash2, Download } from "lucide-react"
+import { TrendingUp, Plus, Trash2, Download, RefreshCw } from "lucide-react"
+import { toast } from "sonner"
 import { useErrorHandler } from "@/hooks/use-error-handler"
 
 export function ExchangeRates() {
@@ -54,6 +61,8 @@ export function ExchangeRates() {
   const createExchangeRateMutation = useCreateExchangeRate()
   const deleteExchangeRateMutation = useDeleteExchangeRate()
   const fetchExchangeRateMutation = useFetchExchangeRate()
+  const refetchExchangeRatesMutation = useRefetchExchangeRates()
+  const [isRefetchDialogOpen, setIsRefetchDialogOpen] = useState(false)
 
   // Surface fetch failures as a toast (mutations report their own errors inline).
   useEffect(() => {
@@ -138,6 +147,17 @@ export function ExchangeRates() {
     )
   }
 
+  const handleRefetch = () => {
+    refetchExchangeRatesMutation.mutate(undefined, {
+      onSuccess: (response) => {
+        setIsRefetchDialogOpen(false)
+        const { changed, unchanged, unavailable } = response.data.attributes
+        toast.success(t("exchangeRates.refetch.done", { changed, unchanged, unavailable }))
+      },
+      onError: (err) => handleError(err, "refetchRatesFailed"),
+    })
+  }
+
   const getSourceBadgeVariant = (source: string): "default" | "secondary" | "outline" => {
     switch (source) {
       case "MANUAL":
@@ -172,6 +192,10 @@ export function ExchangeRates() {
           <p className="text-muted-foreground">{t("exchangeRates.description")}</p>
         </div>
         <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => setIsRefetchDialogOpen(true)}>
+            <RefreshCw className="mr-2 h-4 w-4" />
+            {t("exchangeRates.refetch.button")}
+          </Button>
           <Button variant="outline" onClick={() => setIsFetchDialogOpen(true)}>
             <Download className="mr-2 h-4 w-4" />
             {t("exchangeRates.fetchRate")}
@@ -260,6 +284,23 @@ export function ExchangeRates() {
               disabled={!isFormValid() || createExchangeRateMutation.isPending}
             >
               {createExchangeRateMutation.isPending ? t("exchangeRates.creating") : t("common.create")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Re-fetch stored provider rates Dialog */}
+      <Dialog open={isRefetchDialogOpen} onOpenChange={setIsRefetchDialogOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>{t("exchangeRates.refetch.title")}</DialogTitle>
+            <DialogDescription>{t("exchangeRates.refetch.description")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button onClick={handleRefetch} disabled={refetchExchangeRatesMutation.isPending}>
+              {refetchExchangeRatesMutation.isPending
+                ? t("exchangeRates.refetch.running")
+                : t("exchangeRates.refetch.confirm")}
             </Button>
           </DialogFooter>
         </DialogContent>
