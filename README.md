@@ -155,7 +155,7 @@ List endpoints paginate with `page[number]` and `page[size]` (default size 20). 
 
 CI runs on pushes and pull requests to `develop` and `master`, scoped by path so backend and frontend changes trigger their own workflow. The backend workflow runs `./mvnw verify` and packages the jar. The frontend workflow lints, builds and runs Vitest.
 
-The deploy jobs build a Docker image, push it to the DigitalOcean container registry and trigger an App Platform deployment. The infrastructure itself is described in `infra/` with Terraform: copy `terraform.tfvars.example`, fill in the DigitalOcean and Auth0 credentials, and apply.
+The deploy jobs build a Docker image, push it to the DigitalOcean container registry and trigger an App Platform deployment. The infrastructure itself is described in `infra/` with Terraform: copy `terraform.tfvars.example`, fill in the DigitalOcean, Auth0 and EODHD credentials, and apply.
 
 Production configuration for the API comes from `application-prod.yml` and these environment variables:
 

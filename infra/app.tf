@@ -55,6 +55,11 @@ resource "digitalocean_app" "ricash" {
         key   = "CORS_ALLOWED_ORIGINS"
         value = "${var.app_domain != "" ? "https://${var.app_domain}" : ""}"
       }
+      env {
+        key   = "EODHD_API_TOKEN"
+        value = var.eodhd_api_token
+        type  = "SECRET"
+      }
     }
 
     # Frontend static site

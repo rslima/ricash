@@ -33,6 +33,17 @@ variable "auth0_api_audience" {
   default     = "https://api.ricash.app"
 }
 
+variable "eodhd_api_token" {
+  description = "EODHD API token: the API fetches instrument prices and exchange rates with it"
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(trimspace(var.eodhd_api_token)) > 0
+    error_message = "eodhd_api_token must be set: without it production fetches no instrument prices or exchange rates."
+  }
+}
+
 variable "app_domain" {
   description = "Custom domain for the application (optional)"
   type        = string
