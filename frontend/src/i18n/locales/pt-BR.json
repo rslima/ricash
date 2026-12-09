@@ -129,8 +129,8 @@
     "createNew": "Crie um novo livro para começar a acompanhar",
     "createDescription": "Adicione um novo livro financeiro à sua coleção",
     "editDescription": "Atualize os detalhes do seu livro",
-    "copyAccountsFrom": "Copiar contas de",
-    "copyAccountsHint": "O novo livro começa com as contas daquele livro. Transações e saldos não são copiados.",
+    "copyFrom": "Copiar de outro livro",
+    "copyHint": "Transações, saldos e alocações de orçamento não são copiados. Os instrumentos levam o histórico de preços, e as contas copiadas são vinculadas aos envelopes copiados.",
     "noLedgers": "Nenhum livro ainda",
     "noLedgersDescription": "Crie seu primeiro livro para começar a acompanhar suas finanças",
     "deleteLedger": "Excluir Livro",
@@ -139,6 +139,12 @@
     "saving": "Salvando...",
     "viewAccounts": "Ver Contas",
     "viewTransactions": "Ver Transações"
+  },
+  "copyFromLedger": {
+    "button": "Copiar de Outro Livro",
+    "source": "Copiar de",
+    "selectSource": "Selecione um livro",
+    "copying": "Copiando..."
   },
   "accounts": {
     "title": "Contas",
@@ -166,13 +172,9 @@
     "collapseAll": "Recolher Tudo",
     "createChildAccount": "Criar Conta Filha",
     "copy": {
-      "button": "Copiar de Outro Livro",
       "title": "Copiar Contas de Outro Livro",
       "description": "Adiciona as contas do outro livro a {{ledger}}. Contas que já existem aqui com o mesmo nome sob a mesma conta pai são mantidas, e só as que faltam são adicionadas. Transações e saldos não são copiados.",
-      "source": "Copiar de",
-      "selectSource": "Selecione um livro",
       "submit": "Copiar Contas",
-      "copying": "Copiando...",
       "copied_one": "{{count}} conta copiada",
       "copied_other": "{{count}} contas copiadas",
       "nothingToCopy": "Nada a copiar: todas as contas já existem neste livro"
@@ -334,6 +336,14 @@
     "status": {
       "ACTIVE": "Ativo",
       "INACTIVE": "Inativo"
+    },
+    "copy": {
+      "title": "Copiar Instrumentos de Outro Livro",
+      "description": "Adiciona os instrumentos do outro livro a {{ledger}}, com o histórico de preços. Instrumentos cujo símbolo já existe aqui são mantidos com os próprios preços.",
+      "submit": "Copiar Instrumentos",
+      "copied_one": "{{count}} instrumento copiado",
+      "copied_other": "{{count}} instrumentos copiados",
+      "nothingToCopy": "Nada a copiar: todos os instrumentos já existem neste livro"
     }
   },
   "instrumentPrices": {
@@ -415,6 +425,14 @@
     "statuses": {
       "ACTIVE": "Ativo",
       "ARCHIVED": "Arquivado"
+    },
+    "copy": {
+      "title": "Copiar Envelopes de Outro Livro",
+      "description": "Adiciona os envelopes do outro livro a {{ledger}}. Envelopes que já existem aqui com o mesmo nome sob o mesmo envelope pai são mantidos, e só os que faltam são adicionados. As contas são vinculadas aos envelopes copiados quando {{ledger}} tem uma conta na mesma posição da árvore de contas. Alocações de orçamento não são copiadas.",
+      "submit": "Copiar Envelopes",
+      "copied_one": "{{count}} envelope copiado",
+      "copied_other": "{{count}} envelopes copiados",
+      "nothingToCopy": "Nada a copiar: todos os envelopes já existem neste livro"
     }
   },
   "budget": {
@@ -467,13 +485,12 @@
     "createFailed": "Falha ao criar. Por favor, tente novamente.",
     "updateFailed": "Falha ao salvar alterações. Por favor, tente novamente.",
     "deleteFailed": "Falha ao excluir. Por favor, tente novamente.",
-    "copyAccountsFailed": "Falha ao copiar as contas. Por favor, tente novamente.",
+    "copyFailed": "Não foi possível copiar o ID do erro",
     "fetchRateFailed": "Não foi possível buscar uma taxa para este par de moedas e data. O provedor pode não tê-la.",
     "exportFailed": "Falha ao exportar transações",
     "requestId": "ID do erro: {{id}}",
     "copyRequestId": "Copiar ID",
-    "requestIdCopied": "ID do erro copiado",
-    "copyFailed": "Não foi possível copiar o ID do erro"
+    "requestIdCopied": "ID do erro copiado"
   },
   "errorBoundary": {
     "title": "Algo deu errado",

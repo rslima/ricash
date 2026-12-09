@@ -38,7 +38,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useAuth } from "@/contexts/AuthContext"
-import { useAccounts, useCreateAccount, useUpdateAccount, useDeleteAccount } from "@/api/accounts.hooks"
+import { useAccounts, useCreateAccount, useUpdateAccount, useDeleteAccount, useCopyAccounts } from "@/api/accounts.hooks"
 import { ApiError } from "@/api/client"
 import { useErrorHandler } from "@/hooks/use-error-handler"
 import { useLedgerSelection } from "@/hooks/use-ledger-selection"
@@ -54,7 +54,7 @@ import { AccountAutocomplete } from "@/components/AccountAutocomplete"
 import { SignInRequired } from "@/components/SignInRequired"
 import { EmptyState } from "@/components/EmptyState"
 import { LedgerSelector } from "@/components/LedgerSelector"
-import { CopyAccountsDialog } from "@/components/CopyAccountsDialog"
+import { CopyFromLedgerDialog } from "@/components/CopyFromLedgerDialog"
 
 const accountTypeColors: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   ASSET: "default",
@@ -355,6 +355,7 @@ export function Accounts() {
   const createAccountMutation = useCreateAccount(selectedLedgerSlug ?? "")
   const updateAccountMutation = useUpdateAccount(selectedLedgerSlug ?? "")
   const deleteAccountMutation = useDeleteAccount(selectedLedgerSlug ?? "")
+  const copyAccountsMutation = useCopyAccounts(selectedLedgerSlug ?? "")
   const setEnvelopeAccountsMutation = useSetEnvelopeAccounts(selectedLedgerSlug ?? "")
 
   const { isLoading } = combineQueries(ledgerSelection, accountsQuery, envelopesQuery, mappingsQuery)
@@ -549,7 +550,7 @@ export function Accounts() {
           {canCopyAccounts && (
             <Button variant="outline" onClick={() => setIsCopyDialogOpen(true)}>
               <Copy className="mr-2 h-4 w-4" />
-              {t("accounts.copy.button")}
+              {t("copyFromLedger.button")}
             </Button>
           )}
           <Button disabled={!selectedLedgerSlug} onClick={() => setIsCreateDialogOpen(true)}>
@@ -560,11 +561,14 @@ export function Accounts() {
       </div>
 
       {selectedLedger && (
-        <CopyAccountsDialog
+        <CopyFromLedgerDialog
           open={isCopyDialogOpen}
           onOpenChange={setIsCopyDialogOpen}
           ledger={selectedLedger}
           ledgers={ledgers}
+          textKey="accounts.copy"
+          onCopy={copyAccountsMutation.mutateAsync}
+          isPending={copyAccountsMutation.isPending}
         />
       )}
 
@@ -712,7 +716,7 @@ export function Accounts() {
                   {canCopyAccounts && (
                     <Button variant="outline" onClick={() => setIsCopyDialogOpen(true)}>
                       <Copy className="mr-2 h-4 w-4" />
-                      {t("accounts.copy.button")}
+                      {t("copyFromLedger.button")}
                     </Button>
                   )}
                 </div>

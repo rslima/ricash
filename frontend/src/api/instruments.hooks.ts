@@ -13,6 +13,7 @@ import {
   deleteInstrument,
   createInstrumentPrice,
   deleteInstrumentPrice,
+  copyInstruments,
   type CreateInstrumentInput,
   type UpdateInstrumentInput,
   type CreateInstrumentPriceInput,
@@ -91,6 +92,16 @@ export function useDeleteInstrument(ledgerSlug: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (instrumentId: string) => deleteInstrument(ledgerSlug, instrumentId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: instrumentKeys.ledger(ledgerSlug) }),
+  })
+}
+
+// Prices and portfolio positions live under the instrument prefix, so this
+// refreshes the copied price history too.
+export function useCopyInstruments(ledgerSlug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (sourceLedgerSlug: string) => copyInstruments(ledgerSlug, sourceLedgerSlug),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: instrumentKeys.ledger(ledgerSlug) }),
   })
 }

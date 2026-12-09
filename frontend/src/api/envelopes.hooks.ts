@@ -13,6 +13,7 @@ import {
   deleteEnvelope,
   allocateEnvelope,
   setEnvelopeAccounts,
+  copyEnvelopes,
   type CreateEnvelopeData,
   type UpdateEnvelopeData,
   type AllocateEnvelopeData,
@@ -103,6 +104,18 @@ export function useAllocateEnvelope(ledgerSlug: string) {
     mutationFn: ({ envelopeId, data }: { envelopeId: string; data: AllocateEnvelopeData }) =>
       allocateEnvelope(ledgerSlug, envelopeId, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: envelopeKeys.ledger(ledgerSlug) }),
+  })
+}
+
+export function useCopyEnvelopes(ledgerSlug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (sourceLedgerSlug: string) => copyEnvelopes(ledgerSlug, sourceLedgerSlug),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: envelopeKeys.ledger(ledgerSlug) })
+      // The copy links accounts to envelopes, like useSetEnvelopeAccounts.
+      queryClient.invalidateQueries({ queryKey: accountKeys.ledger(ledgerSlug) })
+    },
   })
 }
 

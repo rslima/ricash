@@ -1,6 +1,8 @@
 package com.rslima.ricash.ledgers.envelopes;
 
 import com.rslima.ricash.ledgers.LedgerAccess;
+import com.rslima.ricash.ledgers.TreeMerge;
+import com.rslima.ricash.ledgers.accounts.AccountNode;
 import com.rslima.ricash.ledgers.accounts.AccountRef;
 import com.rslima.ricash.ledgers.accounts.AccountRepository;
 import com.rslima.ricash.ledgers.envelopes.EnvelopeAllocationRepository.MonthlyActivity;
@@ -17,6 +19,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +37,7 @@ public class EnvelopeServiceBean implements EnvelopeService {
     private final EnvelopeAccountMappingRepository mappingRepository;
     private final LedgerAccess ledgerAccess;
     private final AccountRepository accountRepository;
+    private final TreeMerge treeMerge;
     private final Clock clock;
 
     @Override
@@ -123,6 +128,92 @@ public class EnvelopeServiceBean implements EnvelopeService {
         }
         log.info("Deleted envelope {} and {} descendant(s) in ledger {}",
                 envelopeId, envelopeIdsToDelete.size() - 1, ledger.slug());
+    }
+
+    @Override
+    @Transactional
+    public List<Envelope> copyEnvelopes(String userId, String ledgerSlug, String sourceLedgerSlug) {
+        final var target = ledgerAccess.requireLedger(userId, ledgerSlug);
+        final var source = ledgerAccess.findLedger(userId, sourceLedgerSlug)
+                .orElseThrow(() -> new IllegalArgumentException("Source ledger not found: " + sourceLedgerSlug));
+        if (source.id().equals(target.id())) {
+            throw new IllegalArgumentException("A ledger cannot copy envelopes from itself");
+        }
+
+        final Map<TreeMerge.SiblingKey, String> targetIdsBySibling = new HashMap<>();
+        for (var envelope : envelopeRepository.findAllByLedger(target.id())) {
+            targetIdsBySibling.putIfAbsent(treeMerge.siblingKey(envelope.parentEnvelopeId(), envelope.name()),
+                    envelope.id());
+        }
+
+        final List<Envelope> created = new ArrayList<>();
+        final Map<String, String> targetIdBySourceId = new HashMap<>();
+        final var sourceEnvelopes = treeMerge.topDown(envelopeRepository.findAllByLedger(source.id()),
+                Envelope::id, Envelope::parentEnvelopeId);
+        for (var envelope : sourceEnvelopes) {
+            // Null for a root, and for an envelope whose parent is outside the source ledger.
+            final var targetParentId = targetIdBySourceId.get(envelope.parentEnvelopeId());
+            final var key = treeMerge.siblingKey(targetParentId, envelope.name());
+
+            var targetId = targetIdsBySibling.get(key);
+            if (targetId == null) {
+                final var copy = envelopeRepository.create(target.id(), new Envelope(
+                        UuidCreator.getTimeOrderedEpoch().toString(),
+                        envelope.name(),
+                        envelope.description(),
+                        envelope.currency(),
+                        envelope.type(),
+                        envelope.status(),
+                        Instant.now(clock),
+                        targetParentId,
+                        List.of()
+                ));
+                created.add(copy);
+                targetId = copy.id();
+                targetIdsBySibling.put(key, targetId);
+            }
+            targetIdBySourceId.put(envelope.id(), targetId);
+        }
+
+        final int linked = linkMatchingAccounts(source.id(), target.id(), targetIdBySourceId);
+        log.info("Copied {} envelope(s) from ledger {} into ledger {} ({} already present), linked {} account(s)",
+                created.size(), source.slug(), target.slug(), sourceEnvelopes.size() - created.size(), linked);
+        return created;
+    }
+
+    /**
+     * Re-creates the source ledger's account-to-envelope links in the target:
+     * the link goes to the target account at the same tree path as the source
+     * account, and to the target envelope the source envelope was copied or
+     * merged into. A target account that already has a link keeps it.
+     *
+     * @return the number of links created
+     */
+    private int linkMatchingAccounts(String sourceLedgerId, String targetLedgerId,
+                                     Map<String, String> targetEnvelopeBySourceEnvelope) {
+        final var sourceLinks = mappingRepository.findAllMappingsForLedger(sourceLedgerId);
+        if (sourceLinks.isEmpty()) {
+            return 0;
+        }
+        final var sourceAccountPaths = treeMerge.paths(accountRepository.listAccountNodes(sourceLedgerId),
+                AccountNode::id, AccountNode::parentAccountId, AccountNode::name);
+        final Map<List<String>, String> targetAccountByPath = new HashMap<>();
+        treeMerge.paths(accountRepository.listAccountNodes(targetLedgerId),
+                        AccountNode::id, AccountNode::parentAccountId, AccountNode::name)
+                .forEach((accountId, path) -> targetAccountByPath.putIfAbsent(path, accountId));
+        final Set<String> linkedAccounts = new HashSet<>(mappingRepository.findAllMappingsForLedger(targetLedgerId).keySet());
+
+        int linked = 0;
+        for (var link : sourceLinks.entrySet()) {
+            final var path = sourceAccountPaths.get(link.getKey());
+            final var accountId = path == null ? null : targetAccountByPath.get(path);
+            final var envelopeId = targetEnvelopeBySourceEnvelope.get(link.getValue());
+            if (accountId != null && envelopeId != null && linkedAccounts.add(accountId)) {
+                mappingRepository.addMapping(envelopeId, accountId);
+                linked++;
+            }
+        }
+        return linked;
     }
 
     @Override

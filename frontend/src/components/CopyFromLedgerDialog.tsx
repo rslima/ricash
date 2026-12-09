@@ -18,25 +18,36 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { useCopyAccounts } from "@/api/accounts.hooks"
 import { useErrorHandler } from "@/hooks/use-error-handler"
 import type { LedgerResource } from "@/api/types"
 
-interface CopyAccountsDialogProps {
+interface CopyFromLedgerDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** The ledger the accounts are copied into. */
+  /** The ledger the resources are copied into. */
   ledger: LedgerResource
   /** All of the user's ledgers; the target itself is left out of the choices. */
   ledgers: LedgerResource[]
+  /** Where the resource-specific texts live: title, description, submit, copied, nothingToCopy. */
+  textKey: "accounts.copy" | "envelopes.copy" | "instruments.copy"
+  /** Runs the copy (the page's copy mutation); resolves to the resources created. */
+  onCopy: (sourceLedgerSlug: string) => Promise<{ data: unknown[] }>
+  isPending: boolean
 }
 
-/** Copies another ledger's account tree (no transactions) into `ledger`. */
-export function CopyAccountsDialog({ open, onOpenChange, ledger, ledgers }: CopyAccountsDialogProps) {
+/** Copies another ledger's accounts, envelopes or instruments into `ledger`. */
+export function CopyFromLedgerDialog({
+  open,
+  onOpenChange,
+  ledger,
+  ledgers,
+  textKey,
+  onCopy,
+  isPending,
+}: CopyFromLedgerDialogProps) {
   const { t } = useTranslation()
   const handleError = useErrorHandler()
   const [sourceSlug, setSourceSlug] = useState("")
-  const copyAccountsMutation = useCopyAccounts(ledger.attributes.slug)
   const sources = ledgers.filter((l) => l.id !== ledger.id)
 
   const handleOpenChange = (next: boolean) => {
@@ -44,35 +55,34 @@ export function CopyAccountsDialog({ open, onOpenChange, ledger, ledgers }: Copy
     onOpenChange(next)
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!sourceSlug) return
 
-    copyAccountsMutation.mutate(sourceSlug, {
-      onSuccess: (response) => {
-        const count = response.data.length
-        toast.success(count > 0 ? t("accounts.copy.copied", { count }) : t("accounts.copy.nothingToCopy"))
-        handleOpenChange(false)
-      },
-      onError: (error) => handleError(error, "copyAccountsFailed"),
-    })
+    try {
+      const { data } = await onCopy(sourceSlug)
+      toast.success(data.length > 0 ? t(`${textKey}.copied`, { count: data.length }) : t(`${textKey}.nothingToCopy`))
+      handleOpenChange(false)
+    } catch (error) {
+      handleError(error, "copyFailed")
+    }
   }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t("accounts.copy.title")}</DialogTitle>
+          <DialogTitle>{t(`${textKey}.title`)}</DialogTitle>
           <DialogDescription>
-            {t("accounts.copy.description", { ledger: ledger.attributes.name })}
+            {t(`${textKey}.description`, { ledger: ledger.attributes.name })}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit}>
           <div className="grid gap-2 py-4">
-            <Label htmlFor="copy-accounts-source">{t("accounts.copy.source")}</Label>
+            <Label htmlFor="copy-from-ledger-source">{t("copyFromLedger.source")}</Label>
             <Select value={sourceSlug} onValueChange={setSourceSlug}>
-              <SelectTrigger id="copy-accounts-source">
-                <SelectValue placeholder={t("accounts.copy.selectSource")} />
+              <SelectTrigger id="copy-from-ledger-source">
+                <SelectValue placeholder={t("copyFromLedger.selectSource")} />
               </SelectTrigger>
               <SelectContent>
                 {sources.map((source) => (
@@ -87,8 +97,8 @@ export function CopyAccountsDialog({ open, onOpenChange, ledger, ledgers }: Copy
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={!sourceSlug || copyAccountsMutation.isPending}>
-              {copyAccountsMutation.isPending ? t("accounts.copy.copying") : t("accounts.copy.submit")}
+            <Button type="submit" disabled={!sourceSlug || isPending}>
+              {isPending ? t("copyFromLedger.copying") : t(`${textKey}.submit`)}
             </Button>
           </DialogFooter>
         </form>

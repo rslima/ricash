@@ -56,6 +56,15 @@ public class EnvelopeAccountMappingJdbcRepository implements EnvelopeAccountMapp
     }
 
     @Override
+    public void addMapping(String envelopeId, String accountId) {
+        jdbcClient.sql(sqlFiles.load("envelope-account-mappings/insert.sql"))
+                .param("id", UuidCreator.getTimeOrderedEpoch().toString())
+                .param("envelopeId", envelopeId)
+                .param("accountId", accountId)
+                .update();
+    }
+
+    @Override
     public void deleteByEnvelopeId(String envelopeId) {
         jdbcClient.sql(sqlFiles.load("envelope-account-mappings/delete-by-envelope-id.sql"))
                 .param("envelopeId", envelopeId)

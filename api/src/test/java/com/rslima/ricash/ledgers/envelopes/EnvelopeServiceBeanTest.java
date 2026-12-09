@@ -3,8 +3,12 @@ package com.rslima.ricash.ledgers.envelopes;
 import com.rslima.ricash.ledgers.LedgerRef;
 import com.rslima.ricash.ledgers.LedgerAccess;
 import com.rslima.ricash.ledgers.LedgerRepository;
+import com.rslima.ricash.ledgers.TreeMerge;
+import com.rslima.ricash.ledgers.accounts.AccountNode;
 import com.rslima.ricash.ledgers.accounts.AccountRef;
 import com.rslima.ricash.ledgers.accounts.AccountRepository;
+import com.rslima.ricash.ledgers.accounts.AccountStatus;
+import com.rslima.ricash.ledgers.accounts.AccountType;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +34,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -64,7 +70,7 @@ class EnvelopeServiceBeanTest {
     @BeforeEach
     void setUp() {
         envelopeService = new EnvelopeServiceBean(envelopeRepository, allocationRepository, mappingRepository,
-                new LedgerAccess(ledgerRepository), accountRepository, CLOCK);
+                new LedgerAccess(ledgerRepository), accountRepository, new TreeMerge(), CLOCK);
     }
 
     @Test
@@ -395,6 +401,104 @@ class EnvelopeServiceBeanTest {
     private EnvelopeAllocationRepository.MonthlyActivity activity(String envelopeId, int year, int month, String allocated, String spent) {
         return new EnvelopeAllocationRepository.MonthlyActivity(
                 envelopeId, year, month, new BigDecimal(allocated), new BigDecimal(spent));
+    }
+
+    // --- copyEnvelopes ---
+
+    private static final String SOURCE_ID = "source-ledger-id";
+    private static final String SOURCE_SLUG = "source-ledger";
+
+    private void givenSourceAndTargetLedgers() {
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(ledgerRepository.findRefBySlug(USER_ID, SOURCE_SLUG))
+                .thenReturn(Optional.of(new LedgerRef(SOURCE_ID, SOURCE_SLUG, "USD")));
+    }
+
+    private static Envelope envelope(String id, String parentId, String name, EnvelopeType type) {
+        return new Envelope(id, name, name + " notes", "USD", type, EnvelopeStatus.ACTIVE, FIXED_NOW, parentId,
+                List.of());
+    }
+
+    private static AccountNode accountNode(String id, String parentId, String name) {
+        return new AccountNode(id, parentId, name.toLowerCase(), name, null, "USD", AccountType.EXPENSE,
+                AccountStatus.ACTIVE);
+    }
+
+    @Test
+    void copyEnvelopes_mergesByName_andRelinksAccountsAtTheSamePath() {
+        givenSourceAndTargetLedgers();
+        when(envelopeRepository.findAllByLedger(SOURCE_ID)).thenReturn(List.of(
+                envelope("s-food", null, "Food", EnvelopeType.EXPENSE),
+                envelope("s-groc", "s-food", "Groceries", EnvelopeType.EXPENSE),
+                envelope("s-pay", null, "Paycheck", EnvelopeType.INCOME)));
+        when(envelopeRepository.findAllByLedger(LEDGER_ID)).thenReturn(List.of(
+                envelope("t-food", null, "FOOD", EnvelopeType.EXPENSE)));
+        when(envelopeRepository.create(eq(LEDGER_ID), any(Envelope.class))).thenAnswer(inv -> inv.getArgument(1));
+
+        // Source links: groceries account -> Groceries, salary account -> Paycheck,
+        // and one account the target does not have.
+        when(mappingRepository.findAllMappingsForLedger(SOURCE_ID)).thenReturn(Map.of(
+                "sa-groc", "s-groc", "sa-salary", "s-pay", "sa-misc", "s-food"));
+        when(accountRepository.listAccountNodes(SOURCE_ID)).thenReturn(List.of(
+                accountNode("sa-exp", null, "Expenses"),
+                accountNode("sa-groc", "sa-exp", "Groceries"),
+                accountNode("sa-salary", null, "Salary"),
+                accountNode("sa-misc", null, "Misc")));
+        when(accountRepository.listAccountNodes(LEDGER_ID)).thenReturn(List.of(
+                accountNode("ta-exp", null, "Expenses"),
+                accountNode("ta-groc", "ta-exp", "groceries"),
+                accountNode("ta-salary", null, "Salary")));
+        // The target's salary account is already linked; it keeps that link.
+        when(mappingRepository.findAllMappingsForLedger(LEDGER_ID)).thenReturn(Map.of("ta-salary", "t-other"));
+
+        var result = envelopeService.copyEnvelopes(USER_ID, LEDGER_SLUG, SOURCE_SLUG);
+
+        assertThat(result).extracting(Envelope::name).containsExactly("Paycheck", "Groceries");
+        var groceries = result.get(1);
+        assertThat(groceries.parentEnvelopeId()).isEqualTo("t-food");
+        assertThat(groceries.id()).isNotEqualTo("s-groc");
+        assertThat(groceries.description()).isEqualTo("Groceries notes");
+        assertThat(groceries.createdAt()).isEqualTo(FIXED_NOW);
+        verify(mappingRepository).addMapping(groceries.id(), "ta-groc");
+        verify(mappingRepository, times(1)).addMapping(any(), any());
+        verifyNoInteractions(allocationRepository);
+    }
+
+    @Test
+    void copyEnvelopes_withoutSourceLinks_readsNoAccounts() {
+        givenSourceAndTargetLedgers();
+        when(envelopeRepository.findAllByLedger(SOURCE_ID)).thenReturn(List.of(
+                envelope("s-food", null, "Food", EnvelopeType.EXPENSE)));
+        when(envelopeRepository.findAllByLedger(LEDGER_ID)).thenReturn(List.of());
+        when(envelopeRepository.create(eq(LEDGER_ID), any(Envelope.class))).thenAnswer(inv -> inv.getArgument(1));
+        when(mappingRepository.findAllMappingsForLedger(SOURCE_ID)).thenReturn(Map.of());
+
+        var result = envelopeService.copyEnvelopes(USER_ID, LEDGER_SLUG, SOURCE_SLUG);
+
+        assertThat(result).hasSize(1);
+        verify(accountRepository, never()).listAccountNodes(any());
+        verify(mappingRepository, never()).addMapping(any(), any());
+    }
+
+    @Test
+    void copyEnvelopes_unknownOrForeignSource_throwsWithoutWriting() {
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(ledgerRepository.findRefBySlug(USER_ID, "someone-elses")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> envelopeService.copyEnvelopes(USER_ID, LEDGER_SLUG, "someone-elses"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Source ledger not found");
+        verify(envelopeRepository, never()).create(any(), any());
+    }
+
+    @Test
+    void copyEnvelopes_fromItself_throwsWithoutWriting() {
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+
+        assertThatThrownBy(() -> envelopeService.copyEnvelopes(USER_ID, LEDGER_SLUG, LEDGER_SLUG))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("itself");
+        verify(envelopeRepository, never()).create(any(), any());
     }
 
     private LedgerRef createTestLedger() {

@@ -36,14 +36,21 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useAuth } from "@/contexts/AuthContext"
-import { useInstruments, useCreateInstrument, useUpdateInstrument, useDeleteInstrument } from "@/api/instruments.hooks"
+import {
+  useInstruments,
+  useCreateInstrument,
+  useUpdateInstrument,
+  useDeleteInstrument,
+  useCopyInstruments,
+} from "@/api/instruments.hooks"
 import type { InstrumentResource, InstrumentType, InstrumentStatus } from "@/api/types"
-import { Plus, Trash2, TrendingUp, MoreHorizontal, Pencil, Briefcase } from "lucide-react"
+import { Plus, Trash2, TrendingUp, MoreHorizontal, Pencil, Briefcase, Copy } from "lucide-react"
 import { useErrorHandler } from "@/hooks/use-error-handler"
 import { SignInRequired } from "@/components/SignInRequired"
 import { EmptyState } from "@/components/EmptyState"
 import { TableSkeleton } from "@/components/ui/table-skeleton"
 import { LedgerSelector } from "@/components/LedgerSelector"
+import { CopyFromLedgerDialog } from "@/components/CopyFromLedgerDialog"
 import { useLedgerSelection } from "@/hooks/use-ledger-selection"
 import { combineQueries, useQueryErrorToast } from "@/hooks/use-query-error-toast"
 
@@ -212,6 +219,7 @@ export function Instruments() {
   const handleError = useErrorHandler()
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
+  const [isCopyDialogOpen, setIsCopyDialogOpen] = useState(false)
   const [editingInstrument, setEditingInstrument] = useState<InstrumentResource | null>(null)
 
   // Form state (create form never renders/sends `status`; it just carries the default).
@@ -225,6 +233,9 @@ export function Instruments() {
   // Server state: TanStack Query owns fetching, caching, and loading flags.
   const ledgerSelection = useLedgerSelection()
   const { ledgers, selectedLedgerSlug, setSelectedLedgerSlug, selectedLedger } = ledgerSelection
+  const copyInstrumentsMutation = useCopyInstruments(selectedLedgerSlug ?? "")
+  // Copying needs another ledger to copy from.
+  const canCopyInstruments = !!selectedLedger && ledgers.length > 1
   const instrumentsQuery = useInstruments(
     selectedLedgerSlug ?? "",
     { "page[size]": 100 },
@@ -324,11 +335,31 @@ export function Instruments() {
           <h1 className="text-3xl font-bold tracking-tight">{t("instruments.title")}</h1>
           <p className="text-muted-foreground">{t("instruments.description")}</p>
         </div>
-        <Button disabled={!selectedLedgerSlug} onClick={() => setIsCreateDialogOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" />
-          {t("instruments.newInstrument")}
-        </Button>
+        <div className="flex gap-2">
+          {canCopyInstruments && (
+            <Button variant="outline" onClick={() => setIsCopyDialogOpen(true)}>
+              <Copy className="mr-2 h-4 w-4" />
+              {t("copyFromLedger.button")}
+            </Button>
+          )}
+          <Button disabled={!selectedLedgerSlug} onClick={() => setIsCreateDialogOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            {t("instruments.newInstrument")}
+          </Button>
+        </div>
       </div>
+
+      {selectedLedger && (
+        <CopyFromLedgerDialog
+          open={isCopyDialogOpen}
+          onOpenChange={setIsCopyDialogOpen}
+          ledger={selectedLedger}
+          ledgers={ledgers}
+          textKey="instruments.copy"
+          onCopy={copyInstrumentsMutation.mutateAsync}
+          isPending={copyInstrumentsMutation.isPending}
+        />
+      )}
 
       {/* Create Dialog */}
       <Dialog open={isCreateDialogOpen} onOpenChange={(open) => {
@@ -409,6 +440,14 @@ export function Instruments() {
               icon={TrendingUp}
               title={t("instruments.noInstruments")}
               description={t("instruments.noInstrumentsDescription")}
+              action={
+                canCopyInstruments && (
+                  <Button variant="outline" onClick={() => setIsCopyDialogOpen(true)}>
+                    <Copy className="mr-2 h-4 w-4" />
+                    {t("copyFromLedger.button")}
+                  </Button>
+                )
+              }
             />
           ) : (
             <div className="rounded-md border">

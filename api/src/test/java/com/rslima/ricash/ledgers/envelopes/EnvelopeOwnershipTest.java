@@ -163,6 +163,51 @@ class EnvelopeOwnershipTest {
         assertThat(allocated("env-a", 2026, 3)).isEqualTo("200.00");
     }
 
+    @Test
+    void otherUser_cannotCopyEnvelopesFromForeignLedger() throws Exception {
+        mockMvc.perform(post("/v1/ledgers/b-main/envelopes/copy")
+                        .with(jwtFor(ATTACKER))
+                        .contentType("application/json")
+                        .accept(JSON_API_VALUE)
+                        .content("""
+                                {"sourceLedgerSlug":"a-main"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].detail", containsString("Source ledger not found")));
+
+        assertThat(envelopeCount("ledger-b")).isEqualTo(1);
+    }
+
+    @Test
+    void otherUser_cannotCopyEnvelopesIntoForeignLedger() throws Exception {
+        mockMvc.perform(post("/v1/ledgers/a-main/envelopes/copy")
+                        .with(jwtFor(ATTACKER))
+                        .contentType("application/json")
+                        .accept(JSON_API_VALUE)
+                        .content("""
+                                {"sourceLedgerSlug":"b-main"}
+                                """))
+                .andExpect(status().isNotFound());
+
+        assertThat(envelopeCount("ledger-a")).isEqualTo(1);
+        assertThat(mappedEnvelope("acc-a-food")).isEqualTo("env-a");
+    }
+
+    @Test
+    void otherUser_cannotCreateLedgerFromForeignEnvelopes() throws Exception {
+        mockMvc.perform(post("/v1/ledgers")
+                        .with(jwtFor(ATTACKER))
+                        .contentType("application/json")
+                        .accept(JSON_API_VALUE)
+                        .content("""
+                                {"name":"Stolen","currency":"USD","copyEnvelopesFrom":"a-main"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM ledgers WHERE user_id = :id")
+                .param("id", ATTACKER).query(Long.class).single()).isEqualTo(1);
+    }
+
     private String name(String envelopeId) {
         return jdbcClient.sql("SELECT name FROM envelopes WHERE id = :id")
                 .param("id", envelopeId).query(String.class).single();

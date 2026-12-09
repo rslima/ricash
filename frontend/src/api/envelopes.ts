@@ -50,6 +50,18 @@ export interface CreateEnvelopeData {
   parentEnvelopeId?: string
 }
 
+/**
+ * Copies another ledger's envelope tree into this one (no allocations) and
+ * links accounts at the same tree path. Envelopes already present by name
+ * under the same parent are kept; the response lists only those created.
+ */
+export async function copyEnvelopes(
+  ledgerSlug: string,
+  sourceLedgerSlug: string
+): Promise<JsonApiListResponse<EnvelopeResource>> {
+  return apiClient.post(`/ledgers/${ledgerSlug}/envelopes/copy`, { sourceLedgerSlug })
+}
+
 export async function createEnvelope(
   ledgerSlug: string,
   data: CreateEnvelopeData

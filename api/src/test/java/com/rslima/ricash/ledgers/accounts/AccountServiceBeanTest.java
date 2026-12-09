@@ -4,6 +4,7 @@ import com.rslima.ricash.ledgers.LedgerRef;
 import com.rslima.ricash.ledgers.LedgerAccess;
 import com.rslima.ricash.ledgers.LedgerRepository;
 import com.rslima.ricash.ledgers.SlugService;
+import com.rslima.ricash.ledgers.TreeMerge;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,8 @@ class AccountServiceBeanTest {
 
     @BeforeEach
     void setUp() {
-        accountService = new AccountServiceBean(accountRepository, new LedgerAccess(ledgerRepository), slugService, CLOCK);
+        accountService = new AccountServiceBean(accountRepository, new LedgerAccess(ledgerRepository), slugService,
+                new TreeMerge(), CLOCK);
     }
 
     @Test

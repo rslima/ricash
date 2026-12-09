@@ -1,10 +1,12 @@
 package com.rslima.ricash.ledgers.envelopes;
 
+import com.rslima.ricash.ledgers.CopyFromLedgerRequest;
 import com.rslima.ricash.web.AuthenticatedUser;
 import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.PagedModel;
 import org.springframework.http.ResponseEntity;
@@ -87,6 +89,24 @@ public class EnvelopeController {
 
         Envelope updatedEnvelope = envelopeService.update(authenticatedUser.userId(principal), ledgerSlug, envelopeId, request);
         return toEntityModel(ledgerSlug, updatedEnvelope, principal);
+    }
+
+    /**
+     * Copies another of the caller's ledgers' envelope tree into this ledger
+     * (no allocations, account links re-created by tree path); answers with
+     * the envelopes it created.
+     */
+    @PostMapping("/copy")
+    public CollectionModel<EntityModel<EnvelopeResource>> copyEnvelopes(
+            @PathVariable String ledgerSlug,
+            JwtAuthenticationToken principal,
+            @Valid @RequestBody CopyFromLedgerRequest request) {
+
+        var copied = envelopeService.copyEnvelopes(authenticatedUser.userId(principal), ledgerSlug,
+                request.sourceLedgerSlug());
+        return CollectionModel.of(copied.stream()
+                .map(envelope -> toEntityModel(ledgerSlug, envelope, principal))
+                .toList());
     }
 
     @DeleteMapping("/{envelopeId}")

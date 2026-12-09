@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.instruments;
 
+import com.rslima.ricash.ledgers.CopyFromLedgerRequest;
 import com.rslima.ricash.web.AuthenticatedUser;
 import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
@@ -94,6 +95,23 @@ public class InstrumentController {
                 .created(linkTo(methodOn(InstrumentController.class)
                         .getInstrument(ledgerSlug, created.id(), principal)).toUri())
                 .body(entityModel);
+    }
+
+    /**
+     * Copies another of the caller's ledgers' instruments, with their price
+     * history, into this ledger; answers with the instruments it created.
+     */
+    @PostMapping("/copy")
+    public CollectionModel<EntityModel<InstrumentResource>> copyInstruments(
+            @PathVariable String ledgerSlug,
+            JwtAuthenticationToken principal,
+            @Valid @RequestBody CopyFromLedgerRequest request) {
+
+        var copied = instrumentService.copyInstruments(authenticatedUser.userId(principal), ledgerSlug,
+                request.sourceLedgerSlug());
+        return CollectionModel.of(copied.stream()
+                .map(instrument -> toEntityModel(instrument, ledgerSlug, principal))
+                .toList());
     }
 
     @PutMapping("/{instrumentId}")

@@ -28,6 +28,7 @@ vi.mock("@/api/envelopes", () => ({
   deleteEnvelope: vi.fn(),
   allocateEnvelope: vi.fn(),
   setEnvelopeAccounts: vi.fn(),
+  copyEnvelopes: vi.fn(),
 }))
 
 vi.mock("@/api/accounts", () => ({
@@ -178,6 +179,42 @@ describe("Envelopes", () => {
       })
 
       expect(screen.getByText("Create your first envelope to start budgeting")).toBeInTheDocument()
+    })
+
+    it("offers copying envelopes only when there is another ledger to copy from", async () => {
+      mockLedgerWith([])
+
+      renderEnvelopes()
+
+      await waitFor(() => {
+        expect(screen.getByText("No envelopes yet")).toBeInTheDocument()
+      })
+      expect(screen.queryByRole("button", { name: /copy from/i })).not.toBeInTheDocument()
+    })
+
+    it("copies envelopes from another ledger through the empty state", async () => {
+      const user = userEvent.setup()
+      const other = makeLedger({ id: "ledger-2", attributes: { slug: "business", name: "Business" } })
+      mockLedgerWith([])
+      vi.mocked(ledgersApi.getLedgers).mockResolvedValue({ data: [mockLedger, other] })
+      vi.mocked(envelopesApi.copyEnvelopes).mockResolvedValue({ data: [mockEnvelope] })
+
+      renderEnvelopes()
+
+      await waitFor(() => {
+        expect(screen.getByText("No envelopes yet")).toBeInTheDocument()
+      })
+      const copyButtons = screen.getAllByRole("button", { name: /copy from/i })
+      expect(copyButtons).toHaveLength(2)
+      await user.click(copyButtons[1]!)
+      expect(screen.getByRole("heading", { name: "Copy Envelopes from Another Ledger" })).toBeInTheDocument()
+      await user.click(screen.getByRole("combobox"))
+      await user.click(screen.getByRole("option", { name: "Business" }))
+      await user.click(screen.getByRole("button", { name: "Copy Envelopes" }))
+
+      await waitFor(() => {
+        expect(envelopesApi.copyEnvelopes).toHaveBeenCalledWith("personal-finance", "business")
+      })
     })
 
     it("opens create dialog when clicking New Envelope button", async () => {

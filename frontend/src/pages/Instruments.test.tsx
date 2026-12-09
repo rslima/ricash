@@ -26,6 +26,7 @@ vi.mock("@/api/instruments", () => ({
   deleteInstrument: vi.fn(),
   createInstrumentPrice: vi.fn(),
   deleteInstrumentPrice: vi.fn(),
+  copyInstruments: vi.fn(),
 }))
 
 vi.mock("@/api/ledgers", () => ({
@@ -131,6 +132,42 @@ describe("Instruments", () => {
       })
 
       expect(screen.getByText("Create your first instrument to start tracking investments")).toBeInTheDocument()
+    })
+
+    it("offers copying instruments only when there is another ledger to copy from", async () => {
+      vi.mocked(ledgersApi.getLedgers).mockResolvedValue({ data: [mockLedger] })
+      vi.mocked(instrumentsApi.getInstruments).mockResolvedValue({ data: [] })
+
+      renderInstruments()
+
+      await waitFor(() => {
+        expect(screen.getByText("No instruments yet")).toBeInTheDocument()
+      })
+      expect(screen.queryByRole("button", { name: /copy from/i })).not.toBeInTheDocument()
+    })
+
+    it("copies instruments from another ledger through the empty state", async () => {
+      const user = userEvent.setup()
+      const other = makeLedger({ id: "ledger-2", attributes: { slug: "business", name: "Business" } })
+      vi.mocked(ledgersApi.getLedgers).mockResolvedValue({ data: [mockLedger, other] })
+      vi.mocked(instrumentsApi.getInstruments).mockResolvedValue({ data: [] })
+      vi.mocked(instrumentsApi.copyInstruments).mockResolvedValue({ data: [mockInstrument] })
+
+      renderInstruments()
+
+      await waitFor(() => {
+        expect(screen.getByText("No instruments yet")).toBeInTheDocument()
+      })
+      const copyButtons = screen.getAllByRole("button", { name: /copy from/i })
+      expect(copyButtons).toHaveLength(2)
+      await user.click(copyButtons[1]!)
+      await user.click(screen.getByRole("combobox"))
+      await user.click(screen.getByRole("option", { name: "Business" }))
+      await user.click(screen.getByRole("button", { name: "Copy Instruments" }))
+
+      await waitFor(() => {
+        expect(instrumentsApi.copyInstruments).toHaveBeenCalledWith("personal-finance", "business")
+      })
     })
 
     it("opens the create dialog when clicking New Instrument", async () => {

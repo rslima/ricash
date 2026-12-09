@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.accounts;
 
+import com.rslima.ricash.ledgers.CopyFromLedgerRequest;
 import com.rslima.ricash.web.AuthenticatedUser;
 import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
@@ -97,7 +98,7 @@ public class AccountController {
     public CollectionModel<EntityModel<AccountResource>> copyAccounts(
             @PathVariable String ledgerSlug,
             JwtAuthenticationToken principal,
-            @Valid @RequestBody CopyAccountsRequest request) {
+            @Valid @RequestBody CopyFromLedgerRequest request) {
 
         var copied = accountService.copyAccounts(authenticatedUser.userId(principal), ledgerSlug,
                 request.sourceLedgerSlug());
