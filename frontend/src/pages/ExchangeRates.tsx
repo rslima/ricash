@@ -36,6 +36,8 @@ import { formatDate } from "@/lib/utils"
 import { TrendingUp, Plus, Trash2, Download, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { useErrorHandler } from "@/hooks/use-error-handler"
+import { useClampedPage, usePagination } from "@/hooks/use-pagination"
+import { TablePagination } from "@/components/TablePagination"
 
 export function ExchangeRates() {
   const { t } = useTranslation()
@@ -56,7 +58,12 @@ export function ExchangeRates() {
   const [fetchDate, setFetchDate] = useState(todayISO())
 
   // Server state: TanStack Query owns fetching, caching, and loading flags.
-  const { data: resp, isLoading, isError, error } = useExchangeRates({ "page[size]": 50 }, isAuthenticated)
+  const { currentPage, setCurrentPage, pageSize, setPageSize } = usePagination(50)
+  const ratesQuery = useExchangeRates({ "page[number]": currentPage, "page[size]": pageSize }, isAuthenticated)
+  const { data: resp, isLoading, isError, error } = ratesQuery
+  const totalPages = resp?.meta?.page?.totalPages ?? 0
+  const totalElements = resp?.meta?.page?.totalElements ?? 0
+  useClampedPage(currentPage, ratesQuery.isSuccess ? totalPages : undefined, setCurrentPage)
   const exchangeRates = resp?.data ?? []
   const createExchangeRateMutation = useCreateExchangeRate()
   const deleteExchangeRateMutation = useDeleteExchangeRate()
@@ -396,6 +403,7 @@ export function ExchangeRates() {
               </p>
             </div>
           ) : (
+            <>
             <div className="rounded-md border">
               <Table>
                 <TableHeader>
@@ -446,6 +454,17 @@ export function ExchangeRates() {
                 </TableBody>
               </Table>
             </div>
+            <TablePagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalElements={totalElements}
+              totalLabel={t("exchangeRates.totalRates", { count: totalElements })}
+              pageSize={pageSize}
+              pageSizeOptions={[20, 50, 100]}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+            />
+            </>
           )}
         </CardContent>
       </Card>

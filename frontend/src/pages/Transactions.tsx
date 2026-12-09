@@ -44,7 +44,7 @@ import { formatCurrency, formatDate } from "@/lib/utils"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useErrorHandler } from "@/hooks/use-error-handler"
 import { useLedgerSelection } from "@/hooks/use-ledger-selection"
-import { usePagination } from "@/hooks/use-pagination"
+import { useClampedPage, usePagination } from "@/hooks/use-pagination"
 import { useTransactionForm } from "@/hooks/use-transaction-form"
 import { combineQueries, useQueryErrorToast } from "@/hooks/use-query-error-toast"
 import { Plus, Trash2, ArrowLeftRight, MoreHorizontal, X, Pencil, Search, Download } from "lucide-react"
@@ -129,6 +129,7 @@ export function Transactions() {
   const transactionTemplates = templatesQuery.data ?? []
   const totalPages = txQuery.data?.meta?.page?.totalPages ?? 0
   const totalElements = txQuery.data?.meta?.page?.totalElements ?? 0
+  useClampedPage(currentPage, txQuery.isSuccess ? totalPages : undefined, setCurrentPage)
 
   // One form instance per dialog; each owns its date/description/entries state.
   const createForm = useTransactionForm({ defaultCurrency: ledgerCurrency, accounts, envelopeMappings })
@@ -517,6 +518,7 @@ export function Transactions() {
               currentPage={currentPage}
               totalPages={totalPages}
               totalElements={totalElements}
+              totalLabel={t("transactions.totalTransactions", { count: totalElements })}
               pageSize={pageSize}
               onPageChange={setCurrentPage}
               onPageSizeChange={setPageSize}

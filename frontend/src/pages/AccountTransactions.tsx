@@ -30,7 +30,7 @@ import { EmptyState } from "@/components/EmptyState"
 import { TableSkeleton } from "@/components/ui/table-skeleton"
 import { TablePagination } from "@/components/TablePagination"
 import { ExportTransactionsDialog } from "@/components/ExportTransactionsDialog"
-import { usePagination } from "@/hooks/use-pagination"
+import { useClampedPage, usePagination } from "@/hooks/use-pagination"
 import { combineQueries, useQueryErrorToast } from "@/hooks/use-query-error-toast"
 
 // Build breadcrumb path for an account
@@ -82,6 +82,7 @@ export function AccountTransactions() {
   const ledger = ledgersResp?.data.find((l) => l.attributes.slug === ledgerSlug) ?? null
   const totalPages = txResp?.meta?.page?.totalPages ?? 0
   const totalElements = txResp?.meta?.page?.totalElements ?? 0
+  useClampedPage(currentPage, txQuery.isSuccess ? totalPages : undefined, setCurrentPage)
   const { isLoading } = combineQueries(accountsQuery, ledgersQuery, txQuery)
 
   const account = useMemo(
@@ -247,6 +248,7 @@ export function AccountTransactions() {
               currentPage={currentPage}
               totalPages={totalPages}
               totalElements={totalElements}
+              totalLabel={t("transactions.totalTransactions", { count: totalElements })}
               pageSize={pageSize}
               onPageChange={setCurrentPage}
               onPageSizeChange={setPageSize}
