@@ -3,6 +3,7 @@ package com.rslima.ricash.ledgers.exchangerates;
 import com.rslima.ricash.configuration.ExchangeRateProviderProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -11,110 +12,160 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestToUriTemplate;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
-import static org.springframework.http.HttpMethod.GET;
 
 /**
- * Provider behavior of ExternalExchangeRateService against a mock HTTP server:
- * BCB happy path (direct and inverse), fallback to ExchangeRate-API, and
- * provider failures collapsing to Optional.empty().
+ * Provider behavior of ExternalExchangeRateService against a mock EODHD
+ * server: the latest close on or before the date, the inverse-pair fallback,
+ * unusable bars, and provider failures collapsing to Optional.empty().
  */
 class ExternalExchangeRateServiceTest {
 
-    private static final LocalDate DATE = LocalDate.of(2026, 1, 30);
-    private static final String BCB_URL =
-            "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoMoedaDia(moeda=@moeda,dataCotacao=@dataCotacao)?@moeda='{symbol}'&@dataCotacao='{date}'&$format=json";
-    private static final String ER_API_URL = "https://open.er-api.com/v6/latest/{currency}";
+    private static final String TOKEN = "test-token";
+    private static final LocalDate FRIDAY = LocalDate.of(2026, 1, 30);
+    private static final String EOD_URL =
+            "https://eodhd.com/api/eod/{ticker}?api_token={token}&fmt=json&from={from}&to={to}";
 
     private MockRestServiceServer server;
     private ExternalExchangeRateService service;
 
     @BeforeEach
     void setUp() {
+        service = serviceWithToken(TOKEN);
+    }
+
+    private ExternalExchangeRateService serviceWithToken(String token) {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        service = new ExternalExchangeRateService(builder.build(), new ExchangeRateProviderProperties(null, null));
+        return new ExternalExchangeRateService(builder.build(), new ExchangeRateProviderProperties(null, token));
+    }
+
+    private static String bars(String... bars) {
+        return "[" + String.join(",", bars) + "]";
+    }
+
+    private static String bar(String date, String close) {
+        return "{\"date\":\"" + date + "\",\"open\":1,\"high\":1,\"low\":1,\"close\":" + close
+                + ",\"adjusted_close\":" + close + ",\"volume\":100}";
     }
 
     @Test
-    void usdToBrl_usesBcbQuote() {
-        server.expect(requestToUriTemplate(BCB_URL, "USD", "30-01-2026"))
+    void usesTheCloseOfTheRequestedDate() {
+        server.expect(requestToUriTemplate(EOD_URL, "USDBRL.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
                 .andExpect(method(GET))
-                .andRespond(withSuccess("{\"value\":[{\"cotacaoVenda\":5.75}]}", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(bars(
+                        bar("2026-01-28", "5.30"),
+                        bar("2026-01-29", "5.40"),
+                        bar("2026-01-30", "5.5686")), MediaType.APPLICATION_JSON));
 
-        var rate = service.fetchRate("USD", "BRL", DATE);
+        var rate = service.fetchRate("USD", "BRL", FRIDAY);
 
-        assertThat(rate).contains(new BigDecimal("5.750000"));
+        assertThat(rate).contains(new BigDecimal("5.568600"));
         server.verify();
     }
 
     @Test
-    void brlToUsd_invertsBcbQuote() {
-        server.expect(requestToUriTemplate(BCB_URL, "USD", "30-01-2026"))
-                .andRespond(withSuccess("{\"value\":[{\"cotacaoVenda\":5.75}]}", MediaType.APPLICATION_JSON));
+    void dateWithoutBar_usesTheLastCloseBeforeIt() {
+        LocalDate sunday = LocalDate.of(2026, 2, 1);
+        server.expect(requestToUriTemplate(EOD_URL, "EURBRL.FOREX", TOKEN, "2026-01-22", "2026-02-01"))
+                .andRespond(withSuccess(bars(
+                        bar("2026-01-29", "6.10"),
+                        bar("2026-01-30", "6.20")), MediaType.APPLICATION_JSON));
 
-        var rate = service.fetchRate("BRL", "USD", DATE);
+        var rate = service.fetchRate("EUR", "BRL", sunday);
 
-        assertThat(rate).contains(new BigDecimal("0.173913"));
+        assertThat(rate).contains(new BigDecimal("6.200000"));
     }
 
     @Test
-    void bcbMiss_fallsBackToExchangeRateApi() {
-        server.expect(requestToUriTemplate(BCB_URL, "EUR", "30-01-2026"))
-                .andRespond(withSuccess("{\"value\":[]}", MediaType.APPLICATION_JSON));
-        server.expect(requestToUriTemplate(ER_API_URL, "EUR"))
-                .andRespond(withSuccess("{\"result\":\"success\",\"rates\":{\"BRL\":6.05}}", MediaType.APPLICATION_JSON));
+    void barsAfterTheDate_areIgnored() {
+        // EODHD reinterprets parameters instead of rejecting them, so the
+        // `to` bound is not trusted on its own.
+        server.expect(requestToUriTemplate(EOD_URL, "USDBRL.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
+                .andRespond(withSuccess(bars(
+                        bar("2026-01-30", "5.50"),
+                        bar("2026-02-02", "9.99")), MediaType.APPLICATION_JSON));
 
-        var rate = service.fetchRate("EUR", "BRL", DATE);
+        var rate = service.fetchRate("USD", "BRL", FRIDAY);
 
-        assertThat(rate).contains(new BigDecimal("6.050000"));
+        assertThat(rate).contains(new BigDecimal("5.500000"));
+    }
+
+    @Test
+    void unusableBars_areSkipped() {
+        server.expect(requestToUriTemplate(EOD_URL, "USDBRL.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
+                .andRespond(withSuccess(bars(
+                        bar("2026-01-27", "5.25"),
+                        bar("2026-01-28", "0"),
+                        bar("2026-01-29", "null"),
+                        bar("not-a-date", "7.77")), MediaType.APPLICATION_JSON));
+
+        var rate = service.fetchRate("USD", "BRL", FRIDAY);
+
+        assertThat(rate).contains(new BigDecimal("5.250000"));
+    }
+
+    @Test
+    void unknownPair_fallsBackToTheInvertedInversePair() {
+        server.expect(requestToUriTemplate(EOD_URL, "BRLUSD.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        server.expect(requestToUriTemplate(EOD_URL, "USDBRL.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
+                .andRespond(withSuccess(bars(bar("2026-01-30", "5")), MediaType.APPLICATION_JSON));
+
+        var rate = service.fetchRate("BRL", "USD", FRIDAY);
+
+        assertThat(rate).contains(new BigDecimal("0.200000"));
         server.verify();
     }
 
     @Test
-    void nonBrlPair_goesStraightToExchangeRateApi() {
-        server.expect(requestToUriTemplate(ER_API_URL, "USD"))
-                .andRespond(withSuccess("{\"result\":\"success\",\"rates\":{\"EUR\":0.95}}", MediaType.APPLICATION_JSON));
+    void pairWithoutBars_fallsBackToTheInversePair() {
+        server.expect(requestToUriTemplate(EOD_URL, "BRLJPY.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+        server.expect(requestToUriTemplate(EOD_URL, "JPYBRL.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
+                .andRespond(withSuccess(bars(bar("2026-01-30", "0.0345")), MediaType.APPLICATION_JSON));
 
-        var rate = service.fetchRate("USD", "EUR", DATE);
+        var rate = service.fetchRate("BRL", "JPY", FRIDAY);
 
-        assertThat(rate).contains(new BigDecimal("0.950000"));
+        assertThat(rate).contains(new BigDecimal("28.985507"));
+        server.verify();
     }
 
     @Test
     void providerErrors_collapseToEmpty() {
-        server.expect(requestToUriTemplate(BCB_URL, "USD", "30-01-2026"))
+        server.expect(requestToUriTemplate(EOD_URL, "USDBRL.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
                 .andRespond(withServerError());
-        server.expect(requestToUriTemplate(ER_API_URL, "USD"))
+        server.expect(requestToUriTemplate(EOD_URL, "BRLUSD.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
                 .andRespond(withServerError());
 
-        var rate = service.fetchRate("USD", "BRL", DATE);
+        var rate = service.fetchRate("USD", "BRL", FRIDAY);
 
         assertThat(rate).isEmpty();
+        server.verify();
     }
 
     @Test
-    void erApiErrorResult_returnsEmpty() {
-        server.expect(requestToUriTemplate(ER_API_URL, "USD"))
-                .andRespond(withSuccess("{\"result\":\"error\",\"error-type\":\"invalid-key\"}", MediaType.APPLICATION_JSON));
+    void lowercaseCodes_areUppercasedInTheTicker() {
+        server.expect(requestToUriTemplate(EOD_URL, "GBPBRL.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
+                .andRespond(withSuccess(bars(bar("2026-01-30", "7.1")), MediaType.APPLICATION_JSON));
 
-        var rate = service.fetchRate("USD", "EUR", DATE);
-
-        assertThat(rate).isEmpty();
-    }
-
-    @Test
-    void unsupportedBcbPair_skipsBcbEntirely() {
-        // GBP/BRL: BCB only quotes USD and EUR, so only er-api is called.
-        server.expect(requestToUriTemplate(ER_API_URL, "GBP"))
-                .andRespond(withSuccess("{\"result\":\"success\",\"rates\":{\"BRL\":7.10}}", MediaType.APPLICATION_JSON));
-
-        var rate = service.fetchRate("GBP", "BRL", DATE);
+        var rate = service.fetchRate("gbp", "brl", FRIDAY);
 
         assertThat(rate).contains(new BigDecimal("7.100000"));
+    }
+
+    @Test
+    void blankToken_skipsTheProviderEntirely() {
+        service = serviceWithToken("");
+
+        var rate = service.fetchRate("USD", "BRL", FRIDAY);
+
+        assertThat(rate).isEmpty();
         server.verify();
     }
 }

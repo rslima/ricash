@@ -12,10 +12,10 @@ import java.time.Duration;
  * external provider has served before. Registered by
  * {@code SchedulingConfiguration}; disable via
  * {@code ricash.exchange-rates.refresh-enabled=false}. The schedule is pinned
- * to Brazil time regardless of server timezone: 18:00 BRT is safely after the
- * day's BCB PTAX closing bulletin (~13:10 BRT), so BRL pairs pick up PTAX
- * instead of falling back to the generic provider. The sweep stamps rows with
- * "today" in the same zone (see the Clock wired in LedgerConfiguration).
+ * to Brazil time regardless of server timezone: 18:00 BRT is 21:00 UTC, late
+ * in the UTC day EODHD dates its forex bars by, so the stored close is near
+ * the day's final value. The sweep stamps rows with "today" in the same zone
+ * (see the Clock wired in LedgerConfiguration).
  */
 @RequiredArgsConstructor
 @Slf4j
