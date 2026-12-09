@@ -21,7 +21,7 @@ Personal finance manager built on double-entry bookkeeping. Ricash tracks ledger
 - **Transactions**: double-entry with multiple entries per transaction. Debits and credits must balance per original currency. Includes description autocomplete, templates and export.
 - **Envelope budgeting**: envelopes mapped to accounts, monthly allocations, rollover with clamp-at-zero carry, budget summary and to-be-budgeted math.
 - **Reports**: balance summary, monthly report, income and expense breakdowns, category drill-downs.
-- **Exchange rates**: manual rates plus external providers (BCB PTAX for BRL, open.er-api.com otherwise) and a daily refresh sweep.
+- **Exchange rates**: manual rates plus EODHD forex end-of-day rates, fetched on demand and by a daily refresh sweep.
 - **Instruments and portfolio**: holdings, historical prices, portfolio positions, on-demand and daily price fetch by ISIN from EODHD.
 - **Auth**: OpenID Connect login in the frontend, JWT resource server in the backend. Keycloak in development, Auth0 in production.
 
@@ -61,7 +61,7 @@ Optional environment variables for the backend in dev:
 
 | Variable | Purpose |
 |----------|---------|
-| `EODHD_API_TOKEN` | Enables instrument price fetching from EODHD. When blank, fetches are skipped with a warning. |
+| `EODHD_API_TOKEN` | Enables instrument price and exchange rate fetching from EODHD. When blank, fetches are skipped with a warning. |
 
 ### 2. Frontend
 
@@ -164,7 +164,7 @@ Production configuration for the API comes from `application-prod.yml` and these
 | `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` | Managed Postgres connection |
 | `AUTH0_ISSUER_URI`, `AUTH0_AUDIENCE` | JWT issuer and required audience |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins |
-| `EODHD_API_TOKEN` | Instrument price provider token |
+| `EODHD_API_TOKEN` | Instrument price and exchange rate provider token |
 
 ## Contributing
 

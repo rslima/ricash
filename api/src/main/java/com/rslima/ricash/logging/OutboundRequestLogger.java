@@ -13,8 +13,8 @@ import java.io.IOException;
 import java.time.Duration;
 
 /**
- * Logs one line per call to an external API (EODHD, BCB PTAX,
- * open.er-api.com): method, host and path, status and duration. Registered on
+ * Logs one line per call to an external API (EODHD, for instrument prices and
+ * exchange rates): method, host and path, status and duration. Registered on
  * the auto-configured {@code RestClient.Builder}, which every provider client
  * is built from.
  *

@@ -285,7 +285,7 @@
     "creating": "Creating...",
     "fetchRate": "Fetch from API",
     "fetchRateTitle": "Fetch Exchange Rate",
-    "fetchRateDescription": "Fetch the rate from an external provider (Banco Central do Brasil for BRL pairs, otherwise a public API that returns the latest rate). This overwrites any existing rate for the selected date.",
+    "fetchRateDescription": "Fetch the market rate from EODHD: the closing rate on the selected date, or the last one before it on weekends and holidays. This overwrites any existing rate for the selected date.",
     "fetching": "Fetching...",
     "confirmDelete": "Are you sure you want to delete this exchange rate?"
   },

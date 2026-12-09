@@ -12,7 +12,7 @@ import java.time.LocalDate;
  * @param toCurrency target currency code (e.g., "BRL")
  * @param rate the conversion rate (how much toCurrency equals 1 unit of fromCurrency)
  * @param effectiveDate the date this rate is effective
- * @param source the source of this rate (e.g., "API", "MANUAL", "BCB")
+ * @param source where this rate came from: "EXTERNAL_API" or "MANUAL"
  * @param createdAt when this rate was recorded
  */
 public record ExchangeRate(

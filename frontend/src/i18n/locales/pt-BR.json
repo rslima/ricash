@@ -285,7 +285,7 @@
     "creating": "Criando...",
     "fetchRate": "Buscar da API",
     "fetchRateTitle": "Buscar Taxa de Câmbio",
-    "fetchRateDescription": "Busque a taxa de um provedor externo (Banco Central do Brasil para pares com BRL, caso contrário uma API pública que retorna a taxa mais recente). Isso sobrescreve qualquer taxa existente para a data selecionada.",
+    "fetchRateDescription": "Busque a cotação de mercado na EODHD: o fechamento da data selecionada, ou o último anterior a ela em fins de semana e feriados. Isso sobrescreve qualquer taxa existente para a data selecionada.",
     "fetching": "Buscando...",
     "confirmDelete": "Tem certeza que deseja excluir esta taxa de câmbio?"
   },
