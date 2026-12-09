@@ -23,6 +23,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -291,6 +292,90 @@ class InstrumentPriceServiceBeanTest {
             Thread.interrupted();
         }
         verify(eodhdPriceService, times(1)).fetchQuotes(any(), any(), any());
+    }
+
+    private Instrument instrument(String id, String ledgerId, String isin, String currency) {
+        return new Instrument(id, ledgerId, "PETR4", "Petrobras", InstrumentType.STOCK,
+                currency, "B3", isin, InstrumentStatus.ACTIVE, Instant.now());
+    }
+
+    @Test
+    void refreshAllActivePrices_fetchesEachIsinOnceAndSavesToEveryLedgerHoldingIt() {
+        // Same ISIN in three ledgers, spelled with different case and padding.
+        when(instrumentRepository.findAllActiveWithIsinSystemWide()).thenReturn(List.of(
+                instrument("instr-1", "ledger-1", ISIN, "BRL"),
+                instrument("instr-2", "ledger-2", ISIN.toLowerCase(), "BRL"),
+                instrument("instr-3", "ledger-3", " " + ISIN + " ", "BRL"),
+                instrument("instr-4", "ledger-1", "ISIN000000B2", "BRL")));
+        when(eodhdPriceService.fetchQuotes(ISIN, "BRL", null)).thenReturn(List.of(
+                new EodhdPriceService.Quote(DATE.minusDays(1), new BigDecimal("25.00")),
+                new EodhdPriceService.Quote(DATE, new BigDecimal("25.50"))));
+        when(eodhdPriceService.fetchQuotes("ISIN000000B2", "BRL", null)).thenReturn(List.of(
+                new EodhdPriceService.Quote(DATE, new BigDecimal("10.00"))));
+        when(instrumentPriceRepository.save(any(InstrumentPrice.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(priceService.refreshAllActivePrices()).isEqualTo(4);
+
+        verify(eodhdPriceService, times(2)).fetchQuotes(any(), any(), any());
+        var saved = ArgumentCaptor.forClass(InstrumentPrice.class);
+        verify(instrumentPriceRepository, times(7)).save(saved.capture());
+        assertThat(saved.getAllValues())
+                .extracting(InstrumentPrice::instrumentId, InstrumentPrice::price)
+                .containsExactly(
+                        tuple("instr-1", new BigDecimal("25.000000")),
+                        tuple("instr-1", new BigDecimal("25.500000")),
+                        tuple("instr-2", new BigDecimal("25.000000")),
+                        tuple("instr-2", new BigDecimal("25.500000")),
+                        tuple("instr-3", new BigDecimal("25.000000")),
+                        tuple("instr-3", new BigDecimal("25.500000")),
+                        tuple("instr-4", new BigDecimal("10.000000")));
+    }
+
+    @Test
+    void refreshAllActivePrices_sameIsinInAnotherCurrency_isFetchedSeparately() {
+        // The currency picks the EODHD listing, so it is a different quote stream.
+        when(instrumentRepository.findAllActiveWithIsinSystemWide()).thenReturn(List.of(
+                instrument("instr-1", "ledger-1", ISIN, "BRL"),
+                instrument("instr-2", "ledger-2", ISIN, "USD")));
+        when(eodhdPriceService.fetchQuotes(ISIN, "BRL", null)).thenReturn(List.of(
+                new EodhdPriceService.Quote(DATE, new BigDecimal("25.50"))));
+        when(eodhdPriceService.fetchQuotes(ISIN, "USD", null)).thenReturn(List.of(
+                new EodhdPriceService.Quote(DATE, new BigDecimal("4.60"))));
+        when(instrumentPriceRepository.save(any(InstrumentPrice.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(priceService.refreshAllActivePrices()).isEqualTo(2);
+        verify(eodhdPriceService, times(2)).fetchQuotes(any(), any(), any());
+    }
+
+    @Test
+    void refreshAllActivePrices_saveFailureForOneInstrument_stillSavesTheOthersSharingTheIsin() {
+        when(instrumentRepository.findAllActiveWithIsinSystemWide()).thenReturn(List.of(
+                instrument("deleted-mid-sweep", "ledger-1", ISIN, "BRL"),
+                instrument("instr-2", "ledger-2", ISIN, "BRL")));
+        when(eodhdPriceService.fetchQuotes(ISIN, "BRL", null)).thenReturn(List.of(
+                new EodhdPriceService.Quote(DATE, new BigDecimal("25.50"))));
+        when(instrumentPriceRepository.save(any(InstrumentPrice.class))).thenAnswer(inv -> {
+            InstrumentPrice price = inv.getArgument(0);
+            if (price.instrumentId().equals("deleted-mid-sweep")) {
+                throw new IllegalStateException("instrument is gone");
+            }
+            return price;
+        });
+
+        assertThat(priceService.refreshAllActivePrices()).isEqualTo(1);
+        verify(instrumentPriceRepository, times(2)).save(any(InstrumentPrice.class));
+    }
+
+    @Test
+    void refreshAllActivePrices_providerHasNothing_savesNothing() {
+        when(instrumentRepository.findAllActiveWithIsinSystemWide()).thenReturn(List.of(
+                instrument("instr-1", "ledger-1", ISIN, "BRL"),
+                instrument("instr-2", "ledger-2", ISIN, "BRL")));
+        when(eodhdPriceService.fetchQuotes(ISIN, "BRL", null)).thenReturn(List.of(
+                new EodhdPriceService.Quote(DATE, BigDecimal.ZERO)));
+
+        assertThat(priceService.refreshAllActivePrices()).isZero();
+        verify(instrumentPriceRepository, times(0)).save(any(InstrumentPrice.class));
     }
 
     @Test
