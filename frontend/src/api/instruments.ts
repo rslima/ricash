@@ -50,6 +50,18 @@ export async function getInstrument(
   return apiClient.get(`/ledgers/${ledgerSlug}/instruments/${instrumentId}`)
 }
 
+/**
+ * Copies another ledger's instruments, with their price history, into this
+ * one. Instruments whose symbol already exists are kept; the response lists
+ * only those created.
+ */
+export async function copyInstruments(
+  ledgerSlug: string,
+  sourceLedgerSlug: string
+): Promise<JsonApiListResponse<InstrumentResource>> {
+  return apiClient.post(`/ledgers/${ledgerSlug}/instruments/copy`, { sourceLedgerSlug })
+}
+
 export async function createInstrument(
   ledgerSlug: string,
   input: CreateInstrumentInput

@@ -63,6 +63,15 @@ public class InstrumentPriceJdbcRepository implements InstrumentPriceRepository 
     }
 
     @Override
+    public List<InstrumentPrice> findAllByInstrumentId(String ledgerId, String instrumentId) {
+        return jdbcClient.sql(sqlFiles.load("instrument-prices/find-all-by-instrument-id.sql"))
+            .param("ledgerId", ledgerId)
+            .param("instrumentId", instrumentId)
+            .query(this::mapRow)
+            .list();
+    }
+
+    @Override
     public InstrumentPrice save(InstrumentPrice price) {
         final var id = price.id() != null ? price.id() : UuidCreator.getTimeOrderedEpoch().toString();
         final var createdAt = price.createdAt() != null ? price.createdAt() : Instant.now();

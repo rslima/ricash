@@ -11,6 +11,7 @@ import {
   deleteInstrumentPrice,
   getPortfolio,
   getAccountPortfolio,
+  copyInstruments,
 } from "./instruments"
 import { apiClient } from "./client"
 import type {
@@ -224,5 +225,18 @@ describe("getAccountPortfolio", () => {
 
     expect(apiClient.get).toHaveBeenCalledWith("/ledgers/my-ledger/portfolio/accounts/acc-1")
     expect(result.data).toHaveLength(1)
+  })
+})
+
+describe("copyInstruments", () => {
+  it("posts the source ledger to the target ledger's copy endpoint", async () => {
+    vi.mocked(apiClient.post).mockResolvedValueOnce({ data: [] })
+
+    const result = await copyInstruments("next-year", "household")
+
+    expect(apiClient.post).toHaveBeenCalledWith("/ledgers/next-year/instruments/copy", {
+      sourceLedgerSlug: "household",
+    })
+    expect(result.data).toEqual([])
   })
 })

@@ -11,6 +11,7 @@ import {
   setEnvelopeAccounts,
   getBudgetSummary,
   getEnvelopeMappings,
+  copyEnvelopes,
 } from "./envelopes"
 import { apiClient } from "./client"
 import type {
@@ -218,5 +219,18 @@ describe("getEnvelopeMappings", () => {
 
     expect(apiClient.get).toHaveBeenCalledWith("/ledgers/my-ledger/envelope-mappings")
     expect(result).toEqual({ "acc-1": "env-1" })
+  })
+})
+
+describe("copyEnvelopes", () => {
+  it("posts the source ledger to the target ledger's copy endpoint", async () => {
+    vi.mocked(apiClient.post).mockResolvedValueOnce({ data: [] })
+
+    const result = await copyEnvelopes("next-year", "household")
+
+    expect(apiClient.post).toHaveBeenCalledWith("/ledgers/next-year/envelopes/copy", {
+      sourceLedgerSlug: "household",
+    })
+    expect(result.data).toEqual([])
   })
 })

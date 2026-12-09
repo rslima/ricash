@@ -8,6 +8,7 @@ import { TableSkeleton } from "@/components/ui/table-skeleton"
 import { Input } from "@/components/ui/input"
 import { CurrencyInput } from "@/components/CurrencyInput"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Table,
   TableBody,
@@ -51,6 +52,9 @@ import {
 // copyFromLedgerId is an id, not a slug, so the "none" option cannot collide with a ledger.
 const EMPTY_CREATE_FORM = { name: "", description: "", currency: "BRL", copyFromLedgerId: "" }
 
+type CopyPart = "accounts" | "envelopes" | "instruments"
+const COPY_PARTS: CopyPart[] = ["accounts", "envelopes", "instruments"]
+
 export function Ledgers() {
   const { t } = useTranslation()
   const { isAuthenticated } = useAuth()
@@ -60,6 +64,8 @@ export function Ledgers() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [editingLedger, setEditingLedger] = useState<LedgerResource | null>(null)
   const [formData, setFormData] = useState(EMPTY_CREATE_FORM)
+  // What to copy from copyFromLedgerId; everything unless unticked.
+  const [copyParts, setCopyParts] = useState<Set<CopyPart>>(() => new Set(COPY_PARTS))
   const [editFormData, setEditFormData] = useState({
     name: "",
     description: "",
@@ -83,6 +89,15 @@ export function Ledgers() {
     })
   }
 
+  const copySourceFor = (part: CopyPart) =>
+    copyParts.has(part) ? ledgers.find((l) => l.id === formData.copyFromLedgerId)?.attributes.slug : undefined
+
+  const toggleCopyPart = (part: CopyPart) => {
+    const next = new Set(copyParts)
+    if (!next.delete(part)) next.add(part)
+    setCopyParts(next)
+  }
+
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault()
 
@@ -91,12 +106,15 @@ export function Ledgers() {
         name: formData.name,
         description: formData.description || undefined,
         currency: formData.currency,
-        copyAccountsFrom: ledgers.find((l) => l.id === formData.copyFromLedgerId)?.attributes.slug,
+        copyAccountsFrom: copySourceFor("accounts"),
+        copyEnvelopesFrom: copySourceFor("envelopes"),
+        copyInstrumentsFrom: copySourceFor("instruments"),
       },
       {
         onSuccess: () => {
           setIsCreateDialogOpen(false)
           setFormData(EMPTY_CREATE_FORM)
+          setCopyParts(new Set(COPY_PARTS))
         },
         onError: (err) => handleError(err, "createFailed"),
       }
@@ -198,8 +216,8 @@ export function Ledgers() {
               </div>
               {ledgers.length > 0 && (
                 <div className="grid gap-2">
-                  <Label htmlFor="copyAccountsFrom">
-                    {t("ledgers.copyAccountsFrom")} ({t("common.optional")})
+                  <Label htmlFor="copyFromLedger">
+                    {t("ledgers.copyFrom")} ({t("common.optional")})
                   </Label>
                   <Select
                     value={formData.copyFromLedgerId || "none"}
@@ -207,7 +225,7 @@ export function Ledgers() {
                       setFormData({ ...formData, copyFromLedgerId: id === "none" ? "" : id })
                     }
                   >
-                    <SelectTrigger id="copyAccountsFrom">
+                    <SelectTrigger id="copyFromLedger">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -220,7 +238,23 @@ export function Ledgers() {
                     </SelectContent>
                   </Select>
                   {formData.copyFromLedgerId && (
-                    <p className="text-xs text-muted-foreground">{t("ledgers.copyAccountsHint")}</p>
+                    <>
+                      <div className="flex flex-wrap gap-4 pt-1">
+                        {COPY_PARTS.map((part) => (
+                          <div key={part} className="flex items-center gap-2">
+                            <Checkbox
+                              id={`copy-${part}`}
+                              checked={copyParts.has(part)}
+                              onCheckedChange={() => toggleCopyPart(part)}
+                            />
+                            <Label htmlFor={`copy-${part}`} className="font-normal">
+                              {t(`nav.${part}`)}
+                            </Label>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="text-xs text-muted-foreground">{t("ledgers.copyHint")}</p>
+                    </>
                   )}
                 </div>
               )}

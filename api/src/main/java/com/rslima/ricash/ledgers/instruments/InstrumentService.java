@@ -26,4 +26,13 @@ public interface InstrumentService {
                       InstrumentType type, String currency, String market, String isin, InstrumentStatus status);
 
     void delete(String userId, String ledgerSlug, String instrumentId);
+
+    /**
+     * Copies another of the user's ledgers' instruments into this one, each
+     * with its full price history. An instrument whose symbol already exists
+     * here (case-insensitively) is skipped and keeps its own prices.
+     *
+     * @return the instruments created
+     */
+    List<Instrument> copyInstruments(String userId, String ledgerSlug, String sourceLedgerSlug);
 }

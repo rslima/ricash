@@ -1,6 +1,8 @@
 package com.rslima.ricash.ledgers;
 
 import com.rslima.ricash.ledgers.accounts.AccountService;
+import com.rslima.ricash.ledgers.envelopes.EnvelopeService;
+import com.rslima.ricash.ledgers.instruments.InstrumentService;
 import com.rslima.ricash.users.User;
 import com.rslima.ricash.users.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +24,9 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,6 +48,12 @@ class LedgerServiceBeanTest {
     @Mock
     private AccountService accountService;
 
+    @Mock
+    private EnvelopeService envelopeService;
+
+    @Mock
+    private InstrumentService instrumentService;
+
     private LedgerServiceBean ledgerService;
 
     private static final String USER_ID = "test-user";
@@ -52,7 +62,8 @@ class LedgerServiceBeanTest {
 
     @BeforeEach
     void setUp() {
-        ledgerService = new LedgerServiceBean(ledgerRepository, slugService, userRepository, accountService, CLOCK);
+        ledgerService = new LedgerServiceBean(ledgerRepository, slugService, userRepository, accountService,
+                envelopeService, instrumentService, CLOCK);
     }
 
     @Test
@@ -94,7 +105,7 @@ class LedgerServiceBeanTest {
 
     @Test
     void create_generatesUUIDv7AndTimestampAndSlug() {
-        var request = new CreateLedgerRequest("New Ledger", "Description", "EUR", null);
+        var request = new CreateLedgerRequest("New Ledger", "Description", "EUR", null, null, null);
         var captor = ArgumentCaptor.forClass(Ledger.class);
 
         when(slugService.slugify("New Ledger")).thenReturn("new-ledger");
@@ -122,7 +133,7 @@ class LedgerServiceBeanTest {
 
     @Test
     void create_withCopyAccountsFrom_copiesIntoNewLedgerAndReturnsItWithAccounts() {
-        var request = new CreateLedgerRequest("New Ledger", null, "EUR", "old-ledger");
+        var request = new CreateLedgerRequest("New Ledger", null, "EUR", "old-ledger", null, null);
         var reloaded = createTestLedger();
 
         when(ledgerRepository.findRefBySlug(USER_ID, "old-ledger"))
@@ -139,8 +150,42 @@ class LedgerServiceBeanTest {
     }
 
     @Test
+    void create_copyingEverything_copiesAccountsBeforeEnvelopes() {
+        var request = new CreateLedgerRequest("New Ledger", null, "EUR", "old-ledger", "old-ledger", "old-ledger");
+
+        when(ledgerRepository.findRefBySlug(USER_ID, "old-ledger"))
+                .thenReturn(Optional.of(new LedgerRef("old-id", "old-ledger", "EUR")));
+        when(slugService.slugify("New Ledger")).thenReturn("new-ledger");
+        when(ledgerRepository.existsBySlug(any(), any())).thenReturn(false);
+        when(ledgerRepository.create(any(Ledger.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(ledgerRepository.findBySlug(USER_ID, "new-ledger")).thenReturn(Optional.of(createTestLedger()));
+
+        ledgerService.create(USER_ID, request);
+
+        // One ownership lookup for the shared source.
+        verify(ledgerRepository, times(1)).findRefBySlug(USER_ID, "old-ledger");
+        var order = inOrder(accountService, instrumentService, envelopeService);
+        order.verify(accountService).copyAccounts(USER_ID, "new-ledger", "old-ledger");
+        order.verify(instrumentService).copyInstruments(USER_ID, "new-ledger", "old-ledger");
+        order.verify(envelopeService).copyEnvelopes(USER_ID, "new-ledger", "old-ledger");
+    }
+
+    @Test
+    void create_withUnknownCopyEnvelopesFrom_throwsBeforeWriting() {
+        var request = new CreateLedgerRequest("New Ledger", null, "EUR", null, "not-mine", null);
+
+        when(ledgerRepository.findRefBySlug(USER_ID, "not-mine")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> ledgerService.create(USER_ID, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Source ledger not found");
+        verify(ledgerRepository, never()).create(any());
+        verify(envelopeService, never()).copyEnvelopes(any(), any(), any());
+    }
+
+    @Test
     void create_withUnknownCopyAccountsFrom_throwsBeforeWriting() {
-        var request = new CreateLedgerRequest("New Ledger", null, "EUR", "not-mine");
+        var request = new CreateLedgerRequest("New Ledger", null, "EUR", "not-mine", null, null);
 
         when(ledgerRepository.findRefBySlug(USER_ID, "not-mine")).thenReturn(Optional.empty());
 
@@ -154,7 +199,7 @@ class LedgerServiceBeanTest {
 
     @Test
     void create_withNullDescription_createsLedger() {
-        var request = new CreateLedgerRequest("New Ledger", null, "EUR", null);
+        var request = new CreateLedgerRequest("New Ledger", null, "EUR", null, null, null);
 
         when(slugService.slugify("New Ledger")).thenReturn("new-ledger");
         when(ledgerRepository.existsBySlug(any(), any())).thenReturn(false);
@@ -167,7 +212,7 @@ class LedgerServiceBeanTest {
 
     @Test
     void create_generatesUniqueIds() {
-        var request = new CreateLedgerRequest("Ledger", "Description", "USD", null);
+        var request = new CreateLedgerRequest("Ledger", "Description", "USD", null, null, null);
 
         when(slugService.slugify("Ledger")).thenReturn("ledger");
         when(ledgerRepository.existsBySlug(any(), any())).thenReturn(false);
@@ -181,7 +226,7 @@ class LedgerServiceBeanTest {
 
     @Test
     void create_createsUserWhenNotFound() {
-        var request = new CreateLedgerRequest("New Ledger", "Description", "EUR", null);
+        var request = new CreateLedgerRequest("New Ledger", "Description", "EUR", null, null, null);
 
         when(userRepository.findById(USER_ID)).thenReturn(Optional.empty());
         when(slugService.slugify("New Ledger")).thenReturn("new-ledger");
@@ -195,7 +240,7 @@ class LedgerServiceBeanTest {
 
     @Test
     void create_doesNotCreateUserWhenAlreadyExists() {
-        var request = new CreateLedgerRequest("New Ledger", "Description", "EUR", null);
+        var request = new CreateLedgerRequest("New Ledger", "Description", "EUR", null, null, null);
 
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(new User(USER_ID)));
         when(slugService.slugify("New Ledger")).thenReturn("new-ledger");

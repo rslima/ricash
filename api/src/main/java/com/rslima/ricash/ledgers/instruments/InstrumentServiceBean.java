@@ -11,14 +11,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 @Slf4j
 public class InstrumentServiceBean implements InstrumentService {
 
     private final InstrumentRepository instrumentRepository;
+    private final InstrumentPriceRepository instrumentPriceRepository;
     private final LedgerAccess ledgerAccess;
     private final Clock clock;
 
@@ -67,6 +72,59 @@ public class InstrumentServiceBean implements InstrumentService {
 
         final var created = instrumentRepository.save(instrument);
         log.info("Created instrument {} ({}) in ledger {}", created.id(), created.symbol(), ledger.slug());
+        return created;
+    }
+
+    @Override
+    @Transactional
+    public List<Instrument> copyInstruments(String userId, String ledgerSlug, String sourceLedgerSlug) {
+        final var target = ledgerAccess.requireLedger(userId, ledgerSlug);
+        final var source = ledgerAccess.findLedger(userId, sourceLedgerSlug)
+                .orElseThrow(() -> new IllegalArgumentException("Source ledger not found: " + sourceLedgerSlug));
+        if (source.id().equals(target.id())) {
+            throw new IllegalArgumentException("A ledger cannot copy instruments from itself");
+        }
+
+        final Set<String> takenSymbols = instrumentRepository.findAllByLedgerId(target.id()).stream()
+                .map(instrument -> instrument.symbol().toUpperCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+
+        final var sourceInstruments = instrumentRepository.findAllByLedgerId(source.id());
+        final List<Instrument> created = new ArrayList<>();
+        int prices = 0;
+        for (var instrument : sourceInstruments) {
+            if (!takenSymbols.add(instrument.symbol().toUpperCase(Locale.ROOT))) {
+                continue;
+            }
+            final var copy = instrumentRepository.save(new Instrument(
+                    UuidCreator.getTimeOrderedEpoch().toString(),
+                    target.id(),
+                    instrument.symbol(),
+                    instrument.name(),
+                    instrument.type(),
+                    instrument.currency(),
+                    instrument.market(),
+                    instrument.isin(),
+                    instrument.status(),
+                    Instant.now(clock)
+            ));
+            created.add(copy);
+
+            for (var price : instrumentPriceRepository.findAllByInstrumentId(source.id(), instrument.id())) {
+                instrumentPriceRepository.save(new InstrumentPrice(
+                        UuidCreator.getTimeOrderedEpoch().toString(),
+                        copy.id(),
+                        price.price(),
+                        price.effectiveDate(),
+                        price.source(),
+                        Instant.now(clock)
+                ));
+                prices++;
+            }
+        }
+
+        log.info("Copied {} instrument(s) with {} price(s) from ledger {} into ledger {} ({} already present)",
+                created.size(), prices, source.slug(), target.slug(), sourceInstruments.size() - created.size());
         return created;
     }
 

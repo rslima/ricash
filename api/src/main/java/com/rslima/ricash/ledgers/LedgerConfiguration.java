@@ -69,6 +69,11 @@ public class LedgerConfiguration {
     }
 
     @Bean
+    public TreeMerge treeMerge() {
+        return new TreeMerge();
+    }
+
+    @Bean
     public DateRanges dateRanges() {
         return new DateRanges();
     }
@@ -89,9 +94,10 @@ public class LedgerConfiguration {
 
     // Instrument beans
     @Bean
-    public InstrumentService instrumentService(InstrumentRepository instrumentRepository, LedgerAccess ledgerAccess,
-                                               Clock clock) {
-        return new InstrumentServiceBean(instrumentRepository, ledgerAccess, clock);
+    public InstrumentService instrumentService(InstrumentRepository instrumentRepository,
+                                               InstrumentPriceRepository instrumentPriceRepository,
+                                               LedgerAccess ledgerAccess, Clock clock) {
+        return new InstrumentServiceBean(instrumentRepository, instrumentPriceRepository, ledgerAccess, clock);
     }
 
     @Bean
@@ -144,8 +150,11 @@ public class LedgerConfiguration {
 
     @Bean
     public LedgerService ledgerService(LedgerRepository ledgerRepository, SlugService slugService,
-                                       UserRepository userRepository, AccountService accountService, Clock clock) {
-        return new LedgerServiceBean(ledgerRepository, slugService, userRepository, accountService, clock);
+                                       UserRepository userRepository, AccountService accountService,
+                                       EnvelopeService envelopeService, InstrumentService instrumentService,
+                                       Clock clock) {
+        return new LedgerServiceBean(ledgerRepository, slugService, userRepository, accountService,
+                envelopeService, instrumentService, clock);
     }
 
     @Bean
@@ -155,8 +164,8 @@ public class LedgerConfiguration {
 
     @Bean
     public AccountService accountService(AccountRepository accountRepository, LedgerAccess ledgerAccess,
-                                         SlugService slugService, Clock clock) {
-        return new AccountServiceBean(accountRepository, ledgerAccess, slugService, clock);
+                                         SlugService slugService, TreeMerge treeMerge, Clock clock) {
+        return new AccountServiceBean(accountRepository, ledgerAccess, slugService, treeMerge, clock);
     }
 
     @Bean
@@ -231,10 +240,11 @@ public class LedgerConfiguration {
             EnvelopeAccountMappingRepository mappingRepository,
             LedgerAccess ledgerAccess,
             AccountRepository accountRepository,
+            TreeMerge treeMerge,
             Clock clock
     ) {
         return new EnvelopeServiceBean(envelopeRepository, allocationRepository, mappingRepository, ledgerAccess,
-                accountRepository, clock);
+                accountRepository, treeMerge, clock);
     }
 
     @Bean

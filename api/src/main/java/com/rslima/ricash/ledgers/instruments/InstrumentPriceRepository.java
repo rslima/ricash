@@ -29,6 +29,16 @@ public interface InstrumentPriceRepository {
     Page<InstrumentPrice> findByLedgerId(String ledgerId, Pageable pageable);
 
     /**
+     * Finds every price of an instrument, oldest first, if the instrument
+     * belongs to the ledger.
+     *
+     * @param ledgerId the ledger the instrument must belong to
+     * @param instrumentId the instrument ID
+     * @return the instrument's full price history
+     */
+    List<InstrumentPrice> findAllByInstrumentId(String ledgerId, String instrumentId);
+
+    /**
      * Finds the latest prices for all instruments in a ledger.
      *
      * @param ledgerId the ledger ID

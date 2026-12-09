@@ -13,13 +13,17 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.ZoneOffset;
 import java.time.Clock;
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,6 +37,9 @@ class InstrumentServiceBeanTest {
     private InstrumentRepository instrumentRepository;
 
     @Mock
+    private InstrumentPriceRepository instrumentPriceRepository;
+
+    @Mock
     private LedgerRepository ledgerRepository;
 
     private InstrumentServiceBean instrumentService;
@@ -44,7 +51,8 @@ class InstrumentServiceBeanTest {
 
     @BeforeEach
     void setUp() {
-        instrumentService = new InstrumentServiceBean(instrumentRepository, new LedgerAccess(ledgerRepository), CLOCK);
+        instrumentService = new InstrumentServiceBean(instrumentRepository, instrumentPriceRepository,
+                new LedgerAccess(ledgerRepository), CLOCK);
     }
 
     private void givenLedgerExists() {
@@ -154,6 +162,84 @@ class InstrumentServiceBeanTest {
 
         assertThatThrownBy(() -> instrumentService.delete(USER_ID, LEDGER_SLUG, INSTRUMENT_ID))
                 .isInstanceOf(InstrumentNotFoundException.class);
+    }
+
+    // --- copyInstruments ---
+
+    private static final String SOURCE_ID = "source-ledger-id";
+    private static final String SOURCE_SLUG = "source-ledger";
+
+    private void givenSourceAndTargetLedgers() {
+        givenLedgerExists();
+        when(ledgerRepository.findRefBySlug(USER_ID, SOURCE_SLUG))
+                .thenReturn(Optional.of(new LedgerRef(SOURCE_ID, SOURCE_SLUG, "BRL")));
+    }
+
+    private static Instrument instrument(String id, String ledgerId, String symbol) {
+        return new Instrument(id, ledgerId, symbol, symbol + " name", InstrumentType.STOCK, "BRL", "B3",
+                "BRPETRACNPR6", InstrumentStatus.ACTIVE, Instant.parse("2025-01-01T00:00:00Z"));
+    }
+
+    private static InstrumentPrice price(String instrumentId, String date, String value) {
+        return new InstrumentPrice("p-" + date, instrumentId, new BigDecimal(value), LocalDate.parse(date), "EODHD",
+                Instant.parse("2025-01-01T00:00:00Z"));
+    }
+
+    @Test
+    void copyInstruments_copiesMissingOnesWithPriceHistory_andSkipsExistingSymbols() {
+        givenSourceAndTargetLedgers();
+        when(instrumentRepository.findAllByLedgerId(SOURCE_ID)).thenReturn(List.of(
+                instrument("s-petr", SOURCE_ID, "PETR4"),
+                instrument("s-vale", SOURCE_ID, "VALE3")));
+        when(instrumentRepository.findAllByLedgerId(LEDGER_ID)).thenReturn(List.of(
+                instrument("t-vale", LEDGER_ID, "vale3")));
+        when(instrumentRepository.save(any(Instrument.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(instrumentPriceRepository.findAllByInstrumentId(SOURCE_ID, "s-petr")).thenReturn(List.of(
+                price("s-petr", "2026-01-02", "37.10"),
+                price("s-petr", "2026-01-05", "37.80")));
+
+        var result = instrumentService.copyInstruments(USER_ID, LEDGER_SLUG, SOURCE_SLUG);
+
+        assertThat(result).hasSize(1);
+        var copy = result.getFirst();
+        assertThat(copy.id()).isNotEqualTo("s-petr");
+        assertThat(copy.ledgerId()).isEqualTo(LEDGER_ID);
+        assertThat(copy.symbol()).isEqualTo("PETR4");
+        assertThat(copy.isin()).isEqualTo("BRPETRACNPR6");
+        assertThat(copy.createdAt()).isEqualTo(FIXED_NOW);
+
+        var prices = ArgumentCaptor.forClass(InstrumentPrice.class);
+        verify(instrumentPriceRepository, times(2)).save(prices.capture());
+        assertThat(prices.getAllValues()).allSatisfy(p -> {
+            assertThat(p.instrumentId()).isEqualTo(copy.id());
+            assertThat(p.id()).doesNotStartWith("p-");
+            assertThat(p.source()).isEqualTo("EODHD");
+        });
+        assertThat(prices.getAllValues()).extracting(InstrumentPrice::price)
+                .containsExactly(new BigDecimal("37.10"), new BigDecimal("37.80"));
+        // The skipped VALE3 keeps the target's own prices.
+        verify(instrumentPriceRepository, never()).findAllByInstrumentId(SOURCE_ID, "s-vale");
+    }
+
+    @Test
+    void copyInstruments_unknownOrForeignSource_throwsWithoutWriting() {
+        givenLedgerExists();
+        when(ledgerRepository.findRefBySlug(USER_ID, "someone-elses")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> instrumentService.copyInstruments(USER_ID, LEDGER_SLUG, "someone-elses"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Source ledger not found");
+        verify(instrumentRepository, never()).save(any());
+    }
+
+    @Test
+    void copyInstruments_fromItself_throwsWithoutWriting() {
+        givenLedgerExists();
+
+        assertThatThrownBy(() -> instrumentService.copyInstruments(USER_ID, LEDGER_SLUG, LEDGER_SLUG))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("itself");
+        verify(instrumentRepository, never()).save(any());
     }
 
     private LedgerRef createTestLedger() {

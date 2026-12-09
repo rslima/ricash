@@ -19,6 +19,17 @@ public interface EnvelopeService {
 
     void delete(String userId, String ledgerSlug, String envelopeId);
 
+    /**
+     * Copies the envelope tree of another of the user's ledgers into this one,
+     * merging by name under the same parent like the account copy. Allocations
+     * are not copied. Each source account-to-envelope link is re-created for
+     * the account at the same tree path in this ledger, unless that account
+     * is already linked here.
+     *
+     * @return the envelopes created, parents before children
+     */
+    List<Envelope> copyEnvelopes(String userId, String ledgerSlug, String sourceLedgerSlug);
+
     EnvelopeAllocation allocate(String userId, String ledgerSlug, String envelopeId, AllocateEnvelopeRequest request);
 
     EnvelopeBalance getBalance(String userId, String ledgerSlug, String envelopeId, int year, int month);

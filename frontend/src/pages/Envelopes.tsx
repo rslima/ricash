@@ -47,16 +47,18 @@ import {
   useUpdateEnvelope,
   useDeleteEnvelope,
   useSetEnvelopeAccounts,
+  useCopyEnvelopes,
 } from "@/api/envelopes.hooks"
 import { useAccounts } from "@/api/accounts.hooks"
 import { SignInRequired } from "@/components/SignInRequired"
 import { EmptyState } from "@/components/EmptyState"
 import { TableSkeleton } from "@/components/ui/table-skeleton"
 import { LedgerSelector } from "@/components/LedgerSelector"
+import { CopyFromLedgerDialog } from "@/components/CopyFromLedgerDialog"
 import { buildTree, countTreeNodes, collectDescendantIds, type TreeNode } from "@/lib/tree"
 import { useExpandableTree } from "@/hooks/use-expandable-tree"
 import type { EnvelopeResource, EnvelopeType, EnvelopeStatus } from "@/api/types"
-import { Plus, Trash2, MoreHorizontal, Pencil, ChevronRight, ChevronDown, FolderOpen, Link as LinkIcon } from "lucide-react"
+import { Plus, Trash2, MoreHorizontal, Pencil, ChevronRight, ChevronDown, FolderOpen, Link as LinkIcon, Copy } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 
 const envelopeTypeColors: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
@@ -338,6 +340,7 @@ export function Envelopes() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [isAccountsDialogOpen, setIsAccountsDialogOpen] = useState(false)
+  const [isCopyDialogOpen, setIsCopyDialogOpen] = useState(false)
   const [editingEnvelope, setEditingEnvelope] = useState<EnvelopeResource | null>(null)
   const [managingEnvelope, setManagingEnvelope] = useState<EnvelopeResource | null>(null)
   const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([])
@@ -361,6 +364,9 @@ export function Envelopes() {
   // Server state: TanStack Query owns fetching, caching, and loading flags.
   const ledgerSelection = useLedgerSelection()
   const { ledgers, selectedLedgerSlug, setSelectedLedgerSlug, selectedLedger } = ledgerSelection
+  const copyEnvelopesMutation = useCopyEnvelopes(selectedLedgerSlug ?? "")
+  // Copying needs another ledger to copy from.
+  const canCopyEnvelopes = !!selectedLedger && ledgers.length > 1
 
   const envelopesQuery = useEnvelopes(
     selectedLedgerSlug ?? "",
@@ -565,11 +571,31 @@ export function Envelopes() {
             {t("envelopes.subtitle")}
           </p>
         </div>
-        <Button disabled={!selectedLedgerSlug} onClick={() => setIsCreateDialogOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" />
-          {t("envelopes.newEnvelope")}
-        </Button>
+        <div className="flex gap-2">
+          {canCopyEnvelopes && (
+            <Button variant="outline" onClick={() => setIsCopyDialogOpen(true)}>
+              <Copy className="mr-2 h-4 w-4" />
+              {t("copyFromLedger.button")}
+            </Button>
+          )}
+          <Button disabled={!selectedLedgerSlug} onClick={() => setIsCreateDialogOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            {t("envelopes.newEnvelope")}
+          </Button>
+        </div>
       </div>
+
+      {selectedLedger && (
+        <CopyFromLedgerDialog
+          open={isCopyDialogOpen}
+          onOpenChange={setIsCopyDialogOpen}
+          ledger={selectedLedger}
+          ledgers={ledgers}
+          textKey="envelopes.copy"
+          onCopy={copyEnvelopesMutation.mutateAsync}
+          isPending={copyEnvelopesMutation.isPending}
+        />
+      )}
 
       {/* Create Dialog */}
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
@@ -748,10 +774,18 @@ export function Envelopes() {
               title={t("envelopes.noEnvelopes")}
               description={t("envelopes.noEnvelopesDescription")}
               action={
-                <Button onClick={() => setIsCreateDialogOpen(true)}>
-                  <Plus className="mr-2 h-4 w-4" />
-                  {t("envelopes.createEnvelope")}
-                </Button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button onClick={() => setIsCreateDialogOpen(true)}>
+                    <Plus className="mr-2 h-4 w-4" />
+                    {t("envelopes.createEnvelope")}
+                  </Button>
+                  {canCopyEnvelopes && (
+                    <Button variant="outline" onClick={() => setIsCopyDialogOpen(true)}>
+                      <Copy className="mr-2 h-4 w-4" />
+                      {t("copyFromLedger.button")}
+                    </Button>
+                  )}
+                </div>
               }
             />
           )}

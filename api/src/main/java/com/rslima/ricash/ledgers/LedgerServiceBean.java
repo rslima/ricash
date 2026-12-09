@@ -2,6 +2,8 @@ package com.rslima.ricash.ledgers;
 
 import com.github.f4b6a3.uuid.UuidCreator;
 import com.rslima.ricash.ledgers.accounts.AccountService;
+import com.rslima.ricash.ledgers.envelopes.EnvelopeService;
+import com.rslima.ricash.ledgers.instruments.InstrumentService;
 import com.rslima.ricash.users.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,7 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 @RequiredArgsConstructor
 @Slf4j
@@ -21,6 +25,8 @@ public class LedgerServiceBean implements LedgerService {
     private final SlugService slugService;
     private final UserRepository userRepository;
     private final AccountService accountService;
+    private final EnvelopeService envelopeService;
+    private final InstrumentService instrumentService;
     private final Clock clock;
 
     @Override
@@ -36,9 +42,15 @@ public class LedgerServiceBean implements LedgerService {
     @Override
     @Transactional
     public Ledger create(String userId, CreateLedgerRequest request) {
-        final var copyAccountsFrom = request.copyAccountsFrom();
-        if (copyAccountsFrom != null && ledgerRepository.findRefBySlug(userId, copyAccountsFrom).isEmpty()) {
-            throw new IllegalArgumentException("Source ledger not found: " + copyAccountsFrom);
+        final var sources = Stream.of(request.copyAccountsFrom(), request.copyEnvelopesFrom(),
+                        request.copyInstrumentsFrom())
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        for (var source : sources) {
+            if (ledgerRepository.findRefBySlug(userId, source).isEmpty()) {
+                throw new IllegalArgumentException("Source ledger not found: " + source);
+            }
         }
 
         if (userRepository.findById(userId).isEmpty()) {
@@ -62,10 +74,19 @@ public class LedgerServiceBean implements LedgerService {
         final var created = ledgerRepository.create(ledger);
         log.info("Created ledger {} ({})", created.slug(), created.id());
 
-        if (copyAccountsFrom == null) {
+        if (sources.isEmpty()) {
             return created;
         }
-        accountService.copyAccounts(userId, created.slug(), copyAccountsFrom);
+        // Accounts before envelopes: the envelope copy links accounts that exist by then.
+        if (request.copyAccountsFrom() != null) {
+            accountService.copyAccounts(userId, created.slug(), request.copyAccountsFrom());
+        }
+        if (request.copyInstrumentsFrom() != null) {
+            instrumentService.copyInstruments(userId, created.slug(), request.copyInstrumentsFrom());
+        }
+        if (request.copyEnvelopesFrom() != null) {
+            envelopeService.copyEnvelopes(userId, created.slug(), request.copyEnvelopesFrom());
+        }
         // Reloaded so the response carries the copied account forest.
         return ledgerRepository.findBySlug(userId, created.slug()).orElseThrow();
     }

@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -140,5 +141,56 @@ class InstrumentOwnershipTest {
         mockMvc.perform(get("/v1/ledgers/ghost/portfolio")
                         .with(jwtFor(ATTACKER)).accept(JSON_API_VALUE))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void otherUser_cannotCopyInstrumentsFromForeignLedger() throws Exception {
+        mockMvc.perform(post("/v1/ledgers/b-main/instruments/copy")
+                        .with(jwtFor(ATTACKER))
+                        .contentType("application/json")
+                        .accept(JSON_API_VALUE)
+                        .content("""
+                                {"sourceLedgerSlug":"a-main"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].detail", containsString("Source ledger not found")));
+
+        assertThat(instrumentCount("ledger-b")).isZero();
+    }
+
+    @Test
+    void otherUser_cannotCopyInstrumentsIntoForeignLedger() throws Exception {
+        mockMvc.perform(post("/v1/ledgers/a-main/instruments/copy")
+                        .with(jwtFor(ATTACKER))
+                        .contentType("application/json")
+                        .accept(JSON_API_VALUE)
+                        .content("""
+                                {"sourceLedgerSlug":"b-main"}
+                                """))
+                .andExpect(status().isNotFound());
+
+        assertThat(instrumentCount("ledger-a")).isEqualTo(1);
+    }
+
+    @Test
+    void otherUser_cannotCreateLedgerFromForeignInstruments() throws Exception {
+        mockMvc.perform(post("/v1/ledgers")
+                        .with(jwtFor(ATTACKER))
+                        .contentType("application/json")
+                        .accept(JSON_API_VALUE)
+                        .content("""
+                                {"name":"Stolen","currency":"USD","copyInstrumentsFrom":"a-main"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM ledgers WHERE user_id = :id")
+                .param("id", ATTACKER).query(Long.class).single()).isEqualTo(1);
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM instrument_prices").query(Long.class).single())
+                .isEqualTo(1);
+    }
+
+    private long instrumentCount(String ledgerId) {
+        return jdbcClient.sql("SELECT COUNT(*) FROM instruments WHERE ledger_id = :id")
+                .param("id", ledgerId).query(Long.class).single();
     }
 }

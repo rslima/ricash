@@ -15,8 +15,16 @@ public record CreateLedgerRequest(
         @CurrencyCode
         String currency,
 
-        /** Optional slug of another of the user's ledgers whose accounts the new ledger starts with. */
+        // Optional slugs of the user's other ledgers whose accounts, envelopes
+        // or instruments the new ledger starts with (usually the same ledger).
+
         @Size(max = 255, message = "Source ledger must be at most 255 characters")
-        String copyAccountsFrom
+        String copyAccountsFrom,
+
+        @Size(max = 255, message = "Source ledger must be at most 255 characters")
+        String copyEnvelopesFrom,
+
+        @Size(max = 255, message = "Source ledger must be at most 255 characters")
+        String copyInstrumentsFrom
 ) {
 }
