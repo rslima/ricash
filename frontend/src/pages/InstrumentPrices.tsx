@@ -48,6 +48,7 @@ import { SignInRequired } from "@/components/SignInRequired"
 import { EmptyState } from "@/components/EmptyState"
 import { TableSkeleton } from "@/components/ui/table-skeleton"
 import { LedgerSelector } from "@/components/LedgerSelector"
+import { InstrumentPriceHistoryChart } from "@/components/charts/InstrumentPriceHistoryChart"
 
 export function InstrumentPrices() {
   const { t } = useTranslation()
@@ -242,6 +243,14 @@ export function InstrumentPrices() {
           setCurrentPage(0)
         }}
       />
+
+      {selectedLedgerSlug && (
+        <InstrumentPriceHistoryChart
+          key={selectedLedgerSlug}
+          ledgerSlug={selectedLedgerSlug}
+          instruments={instruments}
+        />
+      )}
 
       <Card>
         <CardHeader>

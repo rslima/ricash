@@ -14,6 +14,8 @@ vi.mock("@/contexts/AuthContext", () => ({
 // Mock the APIs
 vi.mock("@/api/exchangeRates", () => ({
   getExchangeRates: vi.fn(),
+  getExchangeRatePairs: vi.fn(),
+  getExchangeRateHistory: vi.fn(),
   createExchangeRate: vi.fn(),
   deleteExchangeRate: vi.fn(),
   fetchExchangeRate: vi.fn(),
@@ -76,6 +78,22 @@ describe("ExchangeRates", () => {
       vi.mocked(useAuth).mockReturnValue(
         mockUseAuth({ isAuthenticated: true, user: mockAuthenticatedUser, accessToken: "test-token" })
       )
+      // No pair has rates: the chart stays hidden unless a test says otherwise.
+      vi.mocked(exchangeRatesApi.getExchangeRatePairs).mockResolvedValue({ data: [] })
+      vi.mocked(exchangeRatesApi.getExchangeRateHistory).mockResolvedValue({ data: [] })
+    })
+
+    it("shows the rate chart above the table once a pair has rates", async () => {
+      vi.mocked(exchangeRatesApi.getExchangeRates).mockResolvedValue({ data: [mockRate] })
+      vi.mocked(exchangeRatesApi.getExchangeRatePairs).mockResolvedValue({
+        data: [{ type: "currency-pairs", id: "USD-BRL", attributes: { fromCurrency: "USD", toCurrency: "BRL" } }],
+      })
+      vi.mocked(exchangeRatesApi.getExchangeRateHistory).mockResolvedValue({ data: [mockRate] })
+
+      renderExchangeRates()
+
+      expect(await screen.findByText("Rate history")).toBeInTheDocument()
+      expect(await screen.findByRole("img", { name: "USD → BRL: 1 value on Jan 15, 2026" })).toBeInTheDocument()
     })
 
     it("shows page title and requests the first page of rates", async () => {

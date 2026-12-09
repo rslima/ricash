@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -105,6 +106,25 @@ public class ExchangeRateJdbcRepository implements ExchangeRateRepository {
     @Override
     public List<ExchangeRate> findAllExternal() {
         return jdbcClient.sql(sqlFiles.load("exchange-rates/find-all-external.sql"))
+            .query(ROW_MAPPER)
+            .list();
+    }
+
+    @Override
+    public List<CurrencyPair> findDistinctPairs() {
+        return jdbcClient.sql(sqlFiles.load("exchange-rates/find-distinct-pairs.sql"))
+            .query((rs, rowNum) -> new CurrencyPair(
+                rs.getString("from_currency"),
+                rs.getString("to_currency")))
+            .list();
+    }
+
+    @Override
+    public List<ExchangeRate> findHistory(String fromCurrency, String toCurrency, LocalDate since) {
+        return jdbcClient.sql(sqlFiles.load("exchange-rates/find-history.sql"))
+            .param("fromCurrency", fromCurrency)
+            .param("toCurrency", toCurrency)
+            .param("since", since == null ? null : Date.valueOf(since), Types.DATE)
             .query(ROW_MAPPER)
             .list();
     }

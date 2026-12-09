@@ -90,6 +90,18 @@ export async function getInstrumentPrices(
   return apiClient.get(`/ledgers/${ledgerSlug}/instrument-prices`, params)
 }
 
+/**
+ * One instrument's prices in date order, oldest first, from `since`
+ * (YYYY-MM-DD) on, or its whole history when absent. Not paginated.
+ */
+export async function getInstrumentPriceHistory(
+  ledgerSlug: string,
+  instrumentId: string,
+  since?: string
+): Promise<JsonApiListResponse<InstrumentPriceResource>> {
+  return apiClient.get(`/ledgers/${ledgerSlug}/instrument-prices/history`, { instrumentId, since })
+}
+
 export async function createInstrumentPrice(
   ledgerSlug: string,
   input: CreateInstrumentPriceInput

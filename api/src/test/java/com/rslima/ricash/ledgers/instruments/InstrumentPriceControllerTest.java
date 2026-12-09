@@ -14,15 +14,18 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static com.rslima.ricash.testsupport.WebTestConfiguration.jwtFor;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -127,5 +130,40 @@ class InstrumentPriceControllerTest {
                         .content("{\"instrumentId\":\"\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].status", is("400")));
+    }
+
+    @Test
+    void history_returnsTheInstrumentsSeriesWithItsSymbol() throws Exception {
+        when(instrumentPriceService.history(USER, LEDGER_SLUG, INSTRUMENT_ID, LocalDate.of(2026, 1, 1)))
+                .thenReturn(List.of(testPrice()));
+        when(instrumentService.find(USER, LEDGER_SLUG, INSTRUMENT_ID)).thenReturn(Optional.of(testInstrument()));
+
+        mockMvc.perform(get("/v1/ledgers/main/instrument-prices/history")
+                        .param("instrumentId", INSTRUMENT_ID)
+                        .param("since", "2026-01-01")
+                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].id", is("price-1")))
+                .andExpect(jsonPath("$.data[0].attributes.instrumentSymbol", is("IWDA")))
+                .andExpect(jsonPath("$.data[0].attributes.effectiveDate", is("2026-07-09")));
+    }
+
+    @Test
+    void history_foreignInstrument_returns404() throws Exception {
+        when(instrumentPriceService.history(USER, LEDGER_SLUG, INSTRUMENT_ID, null))
+                .thenThrow(new InstrumentNotFoundException(INSTRUMENT_ID));
+
+        mockMvc.perform(get("/v1/ledgers/main/instrument-prices/history")
+                        .param("instrumentId", INSTRUMENT_ID)
+                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void history_withoutInstrument_returns400() throws Exception {
+        mockMvc.perform(get("/v1/ledgers/main/instrument-prices/history")
+                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isBadRequest());
     }
 }

@@ -1,6 +1,15 @@
 import { describe, it, expect, afterEach } from "vitest"
 import i18n from "@/i18n"
-import { cn, formatCurrency, formatDate, parseMoneyInput, slugify } from "./utils"
+import {
+  cn,
+  formatCurrency,
+  formatDate,
+  formatNumber,
+  formatShortDate,
+  formatSignedPercent,
+  parseMoneyInput,
+  slugify,
+} from "./utils"
 
 // Formatting follows the app language (test setup pins it to "en").
 afterEach(async () => {
@@ -70,6 +79,38 @@ describe("formatDate", () => {
     expect(result).toContain("2024")
     expect(result).toContain("Jun")
     expect(result).toContain("30")
+  })
+})
+
+describe("formatNumber", () => {
+  it("trims to the requested decimals without padding", () => {
+    expect(formatNumber(5.7512349, 6)).toBe("5.751235")
+    expect(formatNumber(5.7, 6)).toBe("5.7")
+  })
+
+  it("follows the app language", async () => {
+    await i18n.changeLanguage("pt-BR")
+    expect(formatNumber(1234.5, 2)).toBe("1.234,5")
+  })
+})
+
+describe("formatSignedPercent", () => {
+  it("signs gains and losses but not zero", () => {
+    expect(formatSignedPercent(0.0423)).toBe("+4.23%")
+    expect(formatSignedPercent(-0.01)).toBe("-1%")
+    expect(formatSignedPercent(0)).toBe("0%")
+  })
+})
+
+describe("formatShortDate", () => {
+  it("shows month and day, or month and year for a series spanning years", () => {
+    expect(formatShortDate("2026-01-15", false)).toBe("Jan 15")
+    expect(formatShortDate("2026-01-15", true)).toBe("Jan 2026")
+  })
+
+  it("reads date-only strings as local dates", () => {
+    // Parsed as UTC midnight this would be Dec 31 in São Paulo.
+    expect(formatShortDate("2026-01-01", false)).toBe("Jan 1")
   })
 })
 

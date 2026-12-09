@@ -14,6 +14,12 @@ import java.util.List;
  */
 public interface InstrumentPriceService {
 
+    /**
+     * One instrument's prices in the caller's ledger, in date order from
+     * {@code since} on (all of them when null); for the price chart.
+     */
+    List<InstrumentPrice> history(String userId, String ledgerSlug, String instrumentId, LocalDate since);
+
     /** Lists price history for an instrument in the caller's ledger. */
     Page<InstrumentPrice> listByInstrument(String userId, String ledgerSlug, String instrumentId, Pageable pageable);
 

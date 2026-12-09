@@ -61,6 +61,15 @@ public interface ExchangeRateRepository {
      */
     List<ExchangeRate> findAllExternal();
 
+    /** Every directed pair with at least one stored rate, whatever its source, ordered by pair. */
+    List<CurrencyPair> findDistinctPairs();
+
+    /**
+     * One pair's rates in date order from {@code since} on (all of them when
+     * null); for the exchange-rate chart.
+     */
+    List<ExchangeRate> findHistory(String fromCurrency, String toCurrency, LocalDate since);
+
     /**
      * Sets the rate of a stored external rate, only while its source is still
      * EXTERNAL_API, so a rate the user has since replaced by hand is kept.

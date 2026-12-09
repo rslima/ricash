@@ -6,6 +6,7 @@ import {
   getAllInstruments,
   getInstrument,
   getInstrumentPrices,
+  getInstrumentPriceHistory,
   getPortfolio,
   getAccountPortfolio,
   createInstrument,
@@ -52,6 +53,18 @@ export function useInstrumentPrices(
     queryKey: instrumentKeys.prices(ledgerSlug, params),
     queryFn: () => getInstrumentPrices(ledgerSlug, params),
     enabled: enabled && !!ledgerSlug,
+  })
+}
+
+/**
+ * One instrument's prices in date order from `since` on, for the price chart.
+ * Price mutations refresh it through the ledger-wide instrumentKeys.ledger prefix.
+ */
+export function useInstrumentPriceHistory(ledgerSlug: string, instrumentId: string, since?: string, enabled = true) {
+  return useQuery({
+    queryKey: instrumentKeys.priceHistory(ledgerSlug, instrumentId, since),
+    queryFn: () => getInstrumentPriceHistory(ledgerSlug, instrumentId, since),
+    enabled: enabled && !!ledgerSlug && !!instrumentId,
   })
 }
 

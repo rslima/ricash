@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -52,6 +53,16 @@ public interface ExchangeRateService {
      * and validating the pair and value.
      */
     ExchangeRate saveManualRate(String fromCurrency, String toCurrency, BigDecimal rate, LocalDate effectiveDate);
+
+    /** Every directed pair with at least one stored rate, for the chart's pair picker. */
+    List<CurrencyPair> listPairs();
+
+    /**
+     * One pair's rates in date order from {@code since} on (all of them when
+     * null), for the exchange-rate chart. Currency codes are matched
+     * case-insensitively.
+     */
+    List<ExchangeRate> history(String fromCurrency, String toCurrency, LocalDate since);
 
     /** Lists all stored rates, newest first. */
     Page<ExchangeRate> listRates(Pageable pageable);
