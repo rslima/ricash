@@ -221,8 +221,8 @@ public class LedgerConfiguration {
             ExternalExchangeRateService externalExchangeRateService
     ) {
         // The rate sweep stamps rows with "today" in the zone its cron fires
-        // in (see ExchangeRateRefreshScheduler) so PTAX quotes land on the
-        // right calendar date whatever the server timezone is.
+        // in (see ExchangeRateRefreshScheduler) so rates land on the right
+        // calendar date whatever the server timezone is.
         return new ExchangeRateServiceBean(exchangeRateRepository, externalExchangeRateService,
                 Clock.system(ZoneId.of("America/Sao_Paulo")));
     }
