@@ -15,7 +15,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 @RequiredArgsConstructor
 @Slf4j
@@ -94,44 +98,81 @@ public class InstrumentPriceServiceBean implements InstrumentPriceService {
             throw new IllegalArgumentException("Cannot backfill prices from before %s: %s".formatted(EPOCH_FLOOR, from));
         }
 
-        List<InstrumentPrice> saved = refreshFromProvider(instrument, from);
+        List<InstrumentPrice> saved = saveQuotes(instrument, fetchQuotes(instrument, from));
         if (saved.isEmpty()) {
             throw new InstrumentPriceNotAvailableException(instrument.symbol(), instrument.isin());
         }
         return saved.getLast();
     }
 
+    /**
+     * Fetches each ISIN once per currency, however many ledgers hold it, and
+     * saves the quotes to every active instrument sharing that listing. The
+     * currency stays in the key because it picks the EODHD listing: the same
+     * ISIN in another currency is a different quote stream.
+     */
     @Override
     public int refreshAllActivePrices() {
         List<Instrument> instruments = instrumentRepository.findAllActiveWithIsinSystemWide();
-        log.info("Refreshing prices for {} active instrument(s) with an ISIN", instruments.size());
+        Map<String, List<Instrument>> byListing = new LinkedHashMap<>();
+        for (Instrument instrument : instruments) {
+            byListing.computeIfAbsent(listingKey(instrument), key -> new ArrayList<>()).add(instrument);
+        }
+        log.info("Refreshing prices for {} active instrument(s) with an ISIN ({} distinct ISIN/currency listing(s))",
+            instruments.size(), byListing.size());
 
         int refreshed = 0;
-        for (int i = 0; i < instruments.size(); i++) {
-            if (i > 0 && !throttle()) {
+        boolean first = true;
+        for (List<Instrument> sharing : byListing.values()) {
+            if (!first && !throttle()) {
                 break;
             }
-            final var instrument = instruments.get(i);
+            first = false;
+
+            final var representative = sharing.getFirst();
+            final List<EodhdPriceService.Quote> quotes;
             try {
-                if (!refreshFromProvider(instrument, null).isEmpty()) {
-                    refreshed++;
-                } else {
-                    log.warn("No price available for instrument {} (ISIN {})",
-                        instrument.symbol(), instrument.isin());
-                }
+                quotes = fetchQuotes(representative, null);
             } catch (RuntimeException e) {
-                log.warn("Failed to refresh prices for instrument {} (ISIN {}): {}",
-                    instrument.symbol(), instrument.isin(), e.getMessage());
+                log.warn("Failed to fetch prices for ISIN {} in {}: {}",
+                    representative.isin(), representative.currency(), e.getMessage());
+                continue;
+            }
+            if (quotes.isEmpty()) {
+                log.warn("No price available for ISIN {} in {} ({} instrument(s))",
+                    representative.isin(), representative.currency(), sharing.size());
+                continue;
+            }
+
+            for (Instrument instrument : sharing) {
+                try {
+                    saveQuotes(instrument, quotes);
+                    refreshed++;
+                } catch (RuntimeException e) {
+                    // E.g. the instrument was deleted mid-sweep; the others still get their prices.
+                    log.warn("Failed to save prices for instrument {} (ISIN {}): {}",
+                        instrument.id(), instrument.isin(), e.getMessage());
+                }
             }
         }
         return refreshed;
     }
 
-    private List<InstrumentPrice> refreshFromProvider(Instrument instrument, LocalDate from) {
-        List<InstrumentPrice> saved = eodhdPriceService
-            .fetchQuotes(instrument.isin(), instrument.currency(), from)
+    private String listingKey(Instrument instrument) {
+        return instrument.isin().strip().toUpperCase(Locale.ROOT)
+            + "|" + instrument.currency().toUpperCase(Locale.ROOT);
+    }
+
+    /** The provider's quotes for the instrument's listing, without non-positive prices. */
+    private List<EodhdPriceService.Quote> fetchQuotes(Instrument instrument, LocalDate from) {
+        return eodhdPriceService.fetchQuotes(instrument.isin(), instrument.currency(), from)
             .stream()
             .filter(quote -> quote.price().compareTo(BigDecimal.ZERO) > 0)
+            .toList();
+    }
+
+    private List<InstrumentPrice> saveQuotes(Instrument instrument, List<EodhdPriceService.Quote> quotes) {
+        List<InstrumentPrice> saved = quotes.stream()
             .map(quote -> instrumentPriceRepository.save(new InstrumentPrice(
                 UuidCreator.getTimeOrderedEpoch().toString(),
                 instrument.id(),

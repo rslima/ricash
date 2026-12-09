@@ -38,8 +38,9 @@ public interface InstrumentPriceService {
 
     /**
      * System context (scheduled refresh): fetches the latest external price for
-     * every ACTIVE instrument with an ISIN, across all ledgers. Failures for one
-     * instrument are logged and skipped.
+     * every ACTIVE instrument with an ISIN, across all ledgers. Each ISIN and
+     * currency is fetched once and saved to every instrument sharing it.
+     * Failures for one listing or instrument are logged and skipped.
      *
      * @return the number of instruments whose prices were refreshed
      */
