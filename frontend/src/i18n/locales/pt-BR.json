@@ -230,13 +230,7 @@
     "quantity": "Quantidade",
     "envelope": "Envelope",
     "selectEnvelope": "Selecione envelope...",
-    "page": "Página {{current}} de {{total}}",
     "totalTransactions": "{{count}} transação(ões)",
-    "perPage": "por página",
-    "firstPage": "Primeira página",
-    "prevPage": "Página anterior",
-    "nextPage": "Próxima página",
-    "lastPage": "Última página",
     "searchByDescription": "Buscar por descrição...",
     "removeEntry": "Remover lançamento",
     "export": {
@@ -266,7 +260,16 @@
     "newDebit": "Novo Débito",
     "newCredit": "Novo Crédito"
   },
+  "pagination": {
+    "page": "Página {{current}} de {{total}}",
+    "perPage": "por página",
+    "firstPage": "Primeira página",
+    "prevPage": "Página anterior",
+    "nextPage": "Próxima página",
+    "lastPage": "Última página"
+  },
   "exchangeRates": {
+    "totalRates": "{{count}} taxa(s)",
     "title": "Taxas de Câmbio",
     "description": "Visualize o histórico de taxas de câmbio",
     "rates": "Taxas de Câmbio",
@@ -355,6 +358,7 @@
     }
   },
   "instrumentPrices": {
+    "totalPrices": "{{count}} preço(s)",
     "title": "Preços de Instrumentos",
     "description": "Gerencie o histórico de preços dos instrumentos",
     "newPrice": "Novo Preço",

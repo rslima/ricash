@@ -87,7 +87,7 @@ describe("ExchangeRates", () => {
       expect(screen.getByText("View historical exchange rate data")).toBeInTheDocument()
 
       await waitFor(() => {
-        expect(exchangeRatesApi.getExchangeRates).toHaveBeenCalledWith({ "page[size]": 50 })
+        expect(exchangeRatesApi.getExchangeRates).toHaveBeenCalledWith({ "page[number]": 0, "page[size]": 50 })
       })
     })
 
@@ -272,6 +272,48 @@ describe("ExchangeRates", () => {
       expect(within(dialog).getByRole("button", { name: /fetch from api/i })).toBeDisabled()
 
       expect(exchangeRatesApi.fetchExchangeRate).not.toHaveBeenCalled()
+    })
+
+    it("pages through the rates", async () => {
+      const user = userEvent.setup()
+      vi.mocked(exchangeRatesApi.getExchangeRates).mockImplementation(async (params) => {
+        const page = params?.["page[number]"] ?? 0
+        return {
+          data: [makeExchangeRate({ id: `rate-${page}`, attributes: { fromCurrency: page === 0 ? "USD" : "EUR" } })],
+          meta: { page: { number: page, size: 50, totalElements: 120, totalPages: 3 } },
+        }
+      })
+
+      renderExchangeRates()
+
+      expect(await screen.findByText("Page 1 of 3")).toBeInTheDocument()
+      expect(screen.getByText("120 rate(s)")).toBeInTheDocument()
+      expect(screen.getByText("USD")).toBeInTheDocument()
+
+      await user.click(screen.getByRole("button", { name: "Next page" }))
+
+      expect(await screen.findByText("Page 2 of 3")).toBeInTheDocument()
+      expect(screen.getByText("EUR")).toBeInTheDocument()
+      expect(exchangeRatesApi.getExchangeRates).toHaveBeenLastCalledWith({ "page[number]": 1, "page[size]": 50 })
+    })
+
+    it("steps back to the last page when the current one empties", async () => {
+      const user = userEvent.setup()
+      // Page 1 had one rate, gone by the time it is shown: the list now fits on page 0.
+      vi.mocked(exchangeRatesApi.getExchangeRates).mockImplementation(async (params) =>
+        (params?.["page[number]"] ?? 0) === 0
+          ? { data: [mockRate], meta: { page: { number: 0, size: 50, totalElements: 51, totalPages: 2 } } }
+          : { data: [], meta: { page: { number: 1, size: 50, totalElements: 50, totalPages: 1 } } }
+      )
+
+      renderExchangeRates()
+
+      await user.click(await screen.findByRole("button", { name: "Next page" }))
+
+      await waitFor(() => {
+        expect(exchangeRatesApi.getExchangeRates).toHaveBeenLastCalledWith({ "page[number]": 0, "page[size]": 50 })
+      })
+      expect(await screen.findByText("USD")).toBeInTheDocument()
     })
 
     it("re-fetches the stored provider rates after confirmation", async () => {

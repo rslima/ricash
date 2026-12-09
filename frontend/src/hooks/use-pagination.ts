@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 /**
  * Page/page-size state for `page[number]`/`page[size]` paginated lists.
@@ -17,4 +17,23 @@ export function usePagination(initialPageSize = 20) {
   const resetPage = useCallback(() => setCurrentPage(0), [])
 
   return { currentPage, setCurrentPage, pageSize, setPageSize, resetPage }
+}
+
+/**
+ * Steps back to the last page when the current one no longer exists, e.g.
+ * after deleting the only row on the last page; without it the list would
+ * render empty although earlier pages still have rows. Pass `totalPages`
+ * only once the query for the current page has succeeded (undefined while it
+ * loads), or a page change would bounce straight back.
+ */
+export function useClampedPage(
+  currentPage: number,
+  totalPages: number | undefined,
+  setCurrentPage: (page: number) => void
+) {
+  useEffect(() => {
+    if (totalPages === undefined) return
+    const lastPage = Math.max(totalPages - 1, 0)
+    if (currentPage > lastPage) setCurrentPage(lastPage)
+  }, [currentPage, totalPages, setCurrentPage])
 }

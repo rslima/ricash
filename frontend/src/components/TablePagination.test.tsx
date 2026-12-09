@@ -8,6 +8,7 @@ function renderPagination(overrides: Partial<Parameters<typeof TablePagination>[
     currentPage: 1,
     totalPages: 5,
     totalElements: 42,
+    totalLabel: "42 rate(s)",
     pageSize: 10,
     onPageChange: vi.fn(),
     onPageSizeChange: vi.fn(),
@@ -24,10 +25,10 @@ describe("TablePagination", () => {
     expect(view.container).toBeEmptyDOMElement()
   })
 
-  it("shows the element count and page info", () => {
+  it("shows the caller's count label and the page info", () => {
     renderPagination({ currentPage: 1, totalPages: 5, totalElements: 42 })
 
-    expect(screen.getByText("42 transaction(s)")).toBeInTheDocument()
+    expect(screen.getByText("42 rate(s)")).toBeInTheDocument()
     expect(screen.getByText("Page 2 of 5")).toBeInTheDocument()
   })
 

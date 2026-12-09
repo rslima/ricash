@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 import { act, renderHook } from "@testing-library/react"
-import { usePagination } from "./use-pagination"
+import { useClampedPage, usePagination } from "./use-pagination"
 
 describe("usePagination", () => {
   it("starts on the first page with the default page size", () => {
@@ -55,5 +55,40 @@ describe("usePagination", () => {
 
     expect(result.current.setPageSize).toBe(setPageSize)
     expect(result.current.resetPage).toBe(resetPage)
+  })
+})
+
+describe("useClampedPage", () => {
+  it("steps back to the last page when the current one no longer exists", () => {
+    const setCurrentPage = vi.fn()
+
+    renderHook(() => useClampedPage(3, 2, setCurrentPage))
+
+    expect(setCurrentPage).toHaveBeenCalledWith(1)
+  })
+
+  it("returns to the first page when the list became empty", () => {
+    const setCurrentPage = vi.fn()
+
+    renderHook(() => useClampedPage(2, 0, setCurrentPage))
+
+    expect(setCurrentPage).toHaveBeenCalledWith(0)
+  })
+
+  it("leaves a page that exists alone", () => {
+    const setCurrentPage = vi.fn()
+
+    renderHook(() => useClampedPage(1, 2, setCurrentPage))
+    renderHook(() => useClampedPage(0, 0, setCurrentPage))
+
+    expect(setCurrentPage).not.toHaveBeenCalled()
+  })
+
+  it("waits while the current page is still loading", () => {
+    const setCurrentPage = vi.fn()
+
+    renderHook(() => useClampedPage(3, undefined, setCurrentPage))
+
+    expect(setCurrentPage).not.toHaveBeenCalled()
   })
 })

@@ -130,8 +130,46 @@ describe("InstrumentPrices", () => {
       expect(screen.getByText("Jan 20, 2026")).toBeInTheDocument()
       expect(screen.getByText("MANUAL")).toBeInTheDocument()
 
-      // The list is requested with a fixed first page of 100 rows (no pager UI)
-      expect(instrumentsApi.getInstrumentPrices).toHaveBeenCalledWith("personal-finance", { "page[size]": 100 })
+      // The first page of 50 rows; the pager only shows with more than one page
+      expect(instrumentsApi.getInstrumentPrices).toHaveBeenCalledWith("personal-finance", {
+        "page[number]": 0,
+        "page[size]": 50,
+      })
+      expect(screen.queryByRole("button", { name: "Next page" })).not.toBeInTheDocument()
+    })
+
+    it("pages through the prices and starts another ledger from its first page", async () => {
+      const user = userEvent.setup()
+      const business = makeLedger({ id: "ledger-2", attributes: { slug: "business", name: "Business" } })
+      vi.mocked(ledgersApi.getLedgers).mockResolvedValue({ data: [mockLedger, business] })
+      vi.mocked(instrumentsApi.getAllInstruments).mockResolvedValue([mockInstrument])
+      vi.mocked(instrumentsApi.getInstrumentPrices).mockImplementation(async (_slug, params) => {
+        const page = params?.["page[number]"] ?? 0
+        return {
+          data: [makePrice({ id: `price-${page}` })],
+          meta: { page: { number: page, size: 50, totalElements: 75, totalPages: 2 } },
+        }
+      })
+
+      renderInstrumentPrices()
+
+      expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument()
+      expect(screen.getByText("75 price(s)")).toBeInTheDocument()
+
+      await user.click(screen.getByRole("button", { name: "Next page" }))
+      expect(await screen.findByText("Page 2 of 2")).toBeInTheDocument()
+      expect(instrumentsApi.getInstrumentPrices).toHaveBeenLastCalledWith("personal-finance", {
+        "page[number]": 1,
+        "page[size]": 50,
+      })
+
+      await user.click(screen.getByRole("button", { name: "Business" }))
+      await waitFor(() => {
+        expect(instrumentsApi.getInstrumentPrices).toHaveBeenLastCalledWith("business", {
+          "page[number]": 0,
+          "page[size]": 50,
+        })
+      })
     })
 
     it("shows empty state when there are no prices", async () => {

@@ -230,13 +230,7 @@
     "quantity": "Quantity",
     "envelope": "Envelope",
     "selectEnvelope": "Select envelope...",
-    "page": "Page {{current}} of {{total}}",
     "totalTransactions": "{{count}} transaction(s)",
-    "perPage": "per page",
-    "firstPage": "First page",
-    "prevPage": "Previous page",
-    "nextPage": "Next page",
-    "lastPage": "Last page",
     "searchByDescription": "Search by description...",
     "removeEntry": "Remove entry",
     "export": {
@@ -266,7 +260,16 @@
     "newDebit": "New Debit",
     "newCredit": "New Credit"
   },
+  "pagination": {
+    "page": "Page {{current}} of {{total}}",
+    "perPage": "per page",
+    "firstPage": "First page",
+    "prevPage": "Previous page",
+    "nextPage": "Next page",
+    "lastPage": "Last page"
+  },
   "exchangeRates": {
+    "totalRates": "{{count}} rate(s)",
     "title": "Exchange Rates",
     "description": "View historical exchange rate data",
     "rates": "Exchange Rates",
@@ -355,6 +358,7 @@
     }
   },
   "instrumentPrices": {
+    "totalPrices": "{{count}} price(s)",
     "title": "Instrument Prices",
     "description": "Manage historical prices for instruments",
     "newPrice": "New Price",

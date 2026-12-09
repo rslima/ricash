@@ -41,6 +41,8 @@ import { todayISO } from "@/lib/dates"
 import { Plus, Trash2, TrendingUp, DollarSign } from "lucide-react"
 import { useErrorHandler } from "@/hooks/use-error-handler"
 import { useLedgerSelection } from "@/hooks/use-ledger-selection"
+import { useClampedPage, usePagination } from "@/hooks/use-pagination"
+import { TablePagination } from "@/components/TablePagination"
 import { combineQueries, useQueryErrorToast } from "@/hooks/use-query-error-toast"
 import { SignInRequired } from "@/components/SignInRequired"
 import { EmptyState } from "@/components/EmptyState"
@@ -68,12 +70,17 @@ export function InstrumentPrices() {
   const ledgerSelection = useLedgerSelection()
   const { ledgers, selectedLedgerSlug, setSelectedLedgerSlug, selectedLedger } = ledgerSelection
 
+  const { currentPage, setCurrentPage, pageSize, setPageSize } = usePagination(50)
+
   const pricesQuery = useInstrumentPrices(
     selectedLedgerSlug ?? "",
-    { "page[size]": 100 },
+    { "page[number]": currentPage, "page[size]": pageSize },
     isAuthenticated && !!selectedLedgerSlug
   )
   const prices = pricesQuery.data?.data ?? []
+  const totalPages = pricesQuery.data?.meta?.page?.totalPages ?? 0
+  const totalElements = pricesQuery.data?.meta?.page?.totalElements ?? 0
+  useClampedPage(currentPage, pricesQuery.isSuccess ? totalPages : undefined, setCurrentPage)
 
   const instrumentsQuery = useAllInstruments(
     selectedLedgerSlug ?? "",
@@ -230,7 +237,10 @@ export function InstrumentPrices() {
       <LedgerSelector
         ledgers={ledgers}
         selectedSlug={selectedLedgerSlug}
-        onSelect={setSelectedLedgerSlug}
+        onSelect={(slug) => {
+          setSelectedLedgerSlug(slug)
+          setCurrentPage(0)
+        }}
       />
 
       <Card>
@@ -257,6 +267,7 @@ export function InstrumentPrices() {
               description={t("instrumentPrices.noPricesDescription")}
             />
           ) : (
+            <>
             <div className="rounded-md border">
               <Table>
                 <TableHeader>
@@ -303,6 +314,17 @@ export function InstrumentPrices() {
                 </TableBody>
               </Table>
             </div>
+            <TablePagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalElements={totalElements}
+              totalLabel={t("instrumentPrices.totalPrices", { count: totalElements })}
+              pageSize={pageSize}
+              pageSizeOptions={[20, 50, 100]}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+            />
+            </>
           )}
         </CardContent>
       </Card>

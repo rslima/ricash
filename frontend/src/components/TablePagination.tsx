@@ -13,6 +13,8 @@ interface TablePaginationProps {
   currentPage: number
   totalPages: number
   totalElements: number
+  /** The translated element count shown at the left, e.g. "42 rate(s)". */
+  totalLabel: string
   pageSize: number
   pageSizeOptions?: number[]
   onPageChange: (page: number) => void
@@ -21,14 +23,13 @@ interface TablePaginationProps {
 
 /**
  * The count + page-size select + first/prev/next/last pager under paginated
- * tables. Renders nothing with a single page. Labels use the transactions.*
- * keys both current consumers already share; generalize the keys if a
- * non-transaction list ever adopts it.
+ * tables. Renders nothing with a single page. The caller names what is
+ * counted (`totalLabel`); the pager strings are the shared pagination.* keys.
  */
 export function TablePagination({
   currentPage,
   totalPages,
-  totalElements,
+  totalLabel,
   pageSize,
   pageSizeOptions = [10, 20, 50],
   onPageChange,
@@ -39,7 +40,7 @@ export function TablePagination({
   return (
     <div className="flex items-center justify-between pt-4">
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <span>{t("transactions.totalTransactions", { count: totalElements })}</span>
+        <span>{totalLabel}</span>
         <span className="text-muted-foreground/50">·</span>
         <Select value={String(pageSize)} onValueChange={(value) => onPageSizeChange(Number(value))}>
           <SelectTrigger className="h-8 w-[70px]">
@@ -53,17 +54,17 @@ export function TablePagination({
             ))}
           </SelectContent>
         </Select>
-        <span>{t("transactions.perPage")}</span>
+        <span>{t("pagination.perPage")}</span>
       </div>
       <div className="flex items-center gap-1">
         <span className="text-sm text-muted-foreground mr-2">
-          {t("transactions.page", { current: currentPage + 1, total: totalPages })}
+          {t("pagination.page", { current: currentPage + 1, total: totalPages })}
         </span>
         <Button
           variant="outline"
           size="icon"
           className="h-8 w-8"
-          aria-label={t("transactions.firstPage")}
+          aria-label={t("pagination.firstPage")}
           disabled={currentPage === 0}
           onClick={() => onPageChange(0)}
         >
@@ -73,7 +74,7 @@ export function TablePagination({
           variant="outline"
           size="icon"
           className="h-8 w-8"
-          aria-label={t("transactions.prevPage")}
+          aria-label={t("pagination.prevPage")}
           disabled={currentPage === 0}
           onClick={() => onPageChange(currentPage - 1)}
         >
@@ -83,7 +84,7 @@ export function TablePagination({
           variant="outline"
           size="icon"
           className="h-8 w-8"
-          aria-label={t("transactions.nextPage")}
+          aria-label={t("pagination.nextPage")}
           disabled={currentPage >= totalPages - 1}
           onClick={() => onPageChange(currentPage + 1)}
         >
@@ -93,7 +94,7 @@ export function TablePagination({
           variant="outline"
           size="icon"
           className="h-8 w-8"
-          aria-label={t("transactions.lastPage")}
+          aria-label={t("pagination.lastPage")}
           disabled={currentPage >= totalPages - 1}
           onClick={() => onPageChange(totalPages - 1)}
         >

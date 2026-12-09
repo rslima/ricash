@@ -327,6 +327,28 @@ describe("Transactions", () => {
       })
     })
 
+    it("steps back to the last page when the current one empties", async () => {
+      const user = userEvent.setup()
+      // Page 1 had one transaction, gone by the time it is shown: the rest fits on page 0.
+      vi.mocked(transactionsApi.getTransactions).mockImplementation(async (_slug, filters) =>
+        (filters?.["page[number]"] ?? 0) === 0
+          ? { data: [makeTransaction()], meta: { page: { number: 0, size: 20, totalElements: 21, totalPages: 2 } } }
+          : { data: [], meta: { page: { number: 1, size: 20, totalElements: 20, totalPages: 1 } } }
+      )
+
+      renderTransactions()
+
+      await user.click(await screen.findByRole("button", { name: "Next page" }))
+
+      await waitFor(() => {
+        expect(transactionsApi.getTransactions).toHaveBeenLastCalledWith("personal-finance", {
+          "page[number]": 0,
+          "page[size]": 20,
+        })
+      })
+      expect(await screen.findByText("Grocery shopping")).toBeInTheDocument()
+    })
+
     it("opens the export dialog from the Export button", async () => {
       const user = userEvent.setup()
 
