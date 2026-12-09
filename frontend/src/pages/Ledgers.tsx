@@ -40,6 +40,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+
+// copyFromLedgerId is an id, not a slug, so the "none" option cannot collide with a ledger.
+const EMPTY_CREATE_FORM = { name: "", description: "", currency: "BRL", copyFromLedgerId: "" }
 
 export function Ledgers() {
   const { t } = useTranslation()
@@ -49,11 +59,7 @@ export function Ledgers() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [editingLedger, setEditingLedger] = useState<LedgerResource | null>(null)
-  const [formData, setFormData] = useState({
-    name: "",
-    description: "",
-    currency: "BRL",
-  })
+  const [formData, setFormData] = useState(EMPTY_CREATE_FORM)
   const [editFormData, setEditFormData] = useState({
     name: "",
     description: "",
@@ -85,11 +91,12 @@ export function Ledgers() {
         name: formData.name,
         description: formData.description || undefined,
         currency: formData.currency,
+        copyAccountsFrom: ledgers.find((l) => l.id === formData.copyFromLedgerId)?.attributes.slug,
       },
       {
         onSuccess: () => {
           setIsCreateDialogOpen(false)
-          setFormData({ name: "", description: "", currency: "BRL" })
+          setFormData(EMPTY_CREATE_FORM)
         },
         onError: (err) => handleError(err, "createFailed"),
       }
@@ -189,6 +196,34 @@ export function Ledgers() {
                   placeholder="Track personal income and expenses"
                 />
               </div>
+              {ledgers.length > 0 && (
+                <div className="grid gap-2">
+                  <Label htmlFor="copyAccountsFrom">
+                    {t("ledgers.copyAccountsFrom")} ({t("common.optional")})
+                  </Label>
+                  <Select
+                    value={formData.copyFromLedgerId || "none"}
+                    onValueChange={(id) =>
+                      setFormData({ ...formData, copyFromLedgerId: id === "none" ? "" : id })
+                    }
+                  >
+                    <SelectTrigger id="copyAccountsFrom">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">{t("common.none")}</SelectItem>
+                      {ledgers.map((ledger) => (
+                        <SelectItem key={ledger.id} value={ledger.id}>
+                          {ledger.attributes.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {formData.copyFromLedgerId && (
+                    <p className="text-xs text-muted-foreground">{t("ledgers.copyAccountsHint")}</p>
+                  )}
+                </div>
+              )}
             </div>
             <DialogFooter>
               <Button

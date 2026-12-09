@@ -64,6 +64,14 @@ public class AccountJdbcRepository implements AccountRepository {
     }
 
     @Override
+    public List<AccountNode> listAccountNodes(String ledgerId) {
+        return jdbcClient.sql(sqlFiles.load("accounts/list-account-nodes.sql"))
+                .param("ledgerId", ledgerId)
+                .query(AccountNode.class)
+                .list();
+    }
+
+    @Override
     public Account create(String ledgerId, Account account) {
         jdbcClient.sql(sqlFiles.load("accounts/create.sql"))
                 .param("id", account.id())

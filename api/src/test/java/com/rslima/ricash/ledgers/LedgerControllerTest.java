@@ -128,7 +128,7 @@ class LedgerControllerTest {
 
     @Test
     void createLedger_returnsCreatedLedger() throws Exception {
-        var request = new CreateLedgerRequest("New Ledger", "Description", "EUR");
+        var request = new CreateLedgerRequest("New Ledger", "Description", "EUR", null);
         var ledger = new Ledger(LEDGER_ID, USER_ID, "new-ledger", "New Ledger", "Description", "EUR", Instant.now(), List.of());
 
         when(ledgerService.create(any(), any(CreateLedgerRequest.class))).thenReturn(ledger);
@@ -147,7 +147,7 @@ class LedgerControllerTest {
 
     @Test
     void createLedger_withoutName_returnsBadRequestWithJsonApiErrors() throws Exception {
-        var request = new CreateLedgerRequest(null, "Description", "EUR");
+        var request = new CreateLedgerRequest(null, "Description", "EUR", null);
 
         mockMvc.perform(post("/v1/ledgers")
                         .with(jwtFor(USER_ID))
@@ -160,7 +160,7 @@ class LedgerControllerTest {
 
     @Test
     void createLedger_withoutCurrency_returnsBadRequest() throws Exception {
-        var request = new CreateLedgerRequest("Name", "Description", null);
+        var request = new CreateLedgerRequest("Name", "Description", null, null);
 
         mockMvc.perform(post("/v1/ledgers")
                         .with(jwtFor(USER_ID))
@@ -172,7 +172,7 @@ class LedgerControllerTest {
 
     @Test
     void createLedger_withoutAuthentication_returnsForbidden() throws Exception {
-        var request = new CreateLedgerRequest("New Ledger", "Description", "EUR");
+        var request = new CreateLedgerRequest("New Ledger", "Description", "EUR", null);
 
         mockMvc.perform(post("/v1/ledgers")
                         .contentType("application/json")

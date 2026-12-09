@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -279,6 +280,147 @@ class AccountServiceBeanTest {
 
         assertThatThrownBy(() -> accountService.delete(USER_ID, LEDGER_SLUG, ACCOUNT_ID))
                 .isInstanceOf(AccountHasTransactionsException.class);
+    }
+
+    // --- copyAccounts ---
+
+    private static final String SOURCE_ID = "source-ledger-id";
+    private static final String SOURCE_SLUG = "source-ledger";
+
+    private void givenLedgers() {
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(ledgerRepository.findRefBySlug(USER_ID, SOURCE_SLUG))
+                .thenReturn(Optional.of(new LedgerRef(SOURCE_ID, SOURCE_SLUG, "BRL")));
+    }
+
+    private static AccountNode node(String id, String parentId, String name, AccountType type) {
+        return new AccountNode(id, parentId, name.toLowerCase().replace(' ', '-'), name, name + " notes", "BRL",
+                type, AccountStatus.ACTIVE);
+    }
+
+    private List<Account> capturedCreates(int times) {
+        var captor = ArgumentCaptor.forClass(Account.class);
+        verify(accountRepository, times(times)).create(eq(LEDGER_ID), captor.capture());
+        return captor.getAllValues();
+    }
+
+    @Test
+    void copyAccounts_intoEmptyLedger_recreatesTreeWithNewIds() {
+        givenLedgers();
+        when(accountRepository.listAccountNodes(SOURCE_ID)).thenReturn(List.of(
+                node("s-exp", null, "Expenses", AccountType.EXPENSE),
+                node("s-food", "s-exp", "Food", AccountType.EXPENSE),
+                node("s-bank", null, "Bank", AccountType.ASSET)));
+        when(accountRepository.listAccountNodes(LEDGER_ID)).thenReturn(List.of());
+        when(accountRepository.create(eq(LEDGER_ID), any(Account.class))).thenAnswer(inv -> inv.getArgument(1));
+
+        var result = accountService.copyAccounts(USER_ID, LEDGER_SLUG, SOURCE_SLUG);
+
+        var created = capturedCreates(3);
+        assertThat(result).containsExactlyElementsOf(created);
+        assertThat(created).extracting(Account::name).containsExactly("Expenses", "Bank", "Food");
+        var expenses = created.get(0);
+        var food = created.get(2);
+        assertThat(created).extracting(Account::id).doesNotContain("s-exp", "s-food", "s-bank");
+        assertThat(expenses.parentAccountId()).isNull();
+        assertThat(food.parentAccountId()).isEqualTo(expenses.id());
+        assertThat(food.slug()).isEqualTo("food");
+        assertThat(food.description()).isEqualTo("Food notes");
+        assertThat(food.currency()).isEqualTo("BRL");
+        assertThat(food.type()).isEqualTo(AccountType.EXPENSE);
+        assertThat(food.status()).isEqualTo(AccountStatus.ACTIVE);
+        assertThat(food.balance()).isZero();
+        assertThat(food.createdAt()).isEqualTo(FIXED_NOW);
+    }
+
+    @Test
+    void copyAccounts_mergesByNameUnderSameParent_andCopiesMissingChildrenUnderExisting() {
+        givenLedgers();
+        when(accountRepository.listAccountNodes(SOURCE_ID)).thenReturn(List.of(
+                node("s-exp", null, "Expenses", AccountType.EXPENSE),
+                node("s-food", "s-exp", "Food", AccountType.EXPENSE),
+                node("s-rent", "s-exp", "Rent", AccountType.EXPENSE)));
+        when(accountRepository.listAccountNodes(LEDGER_ID)).thenReturn(List.of(
+                node("t-exp", null, " expenses ", AccountType.EXPENSE),
+                node("t-food", "t-exp", "FOOD", AccountType.EXPENSE)));
+        when(accountRepository.create(eq(LEDGER_ID), any(Account.class))).thenAnswer(inv -> inv.getArgument(1));
+
+        var result = accountService.copyAccounts(USER_ID, LEDGER_SLUG, SOURCE_SLUG);
+
+        var created = capturedCreates(1);
+        assertThat(result).containsExactlyElementsOf(created);
+        assertThat(created.getFirst().name()).isEqualTo("Rent");
+        assertThat(created.getFirst().parentAccountId()).isEqualTo("t-exp");
+    }
+
+    @Test
+    void copyAccounts_sameNameUnderDifferentParent_isNotAMatch_andGetsAFreeSlug() {
+        givenLedgers();
+        when(accountRepository.listAccountNodes(SOURCE_ID)).thenReturn(List.of(
+                node("s-food", null, "Food", AccountType.EXPENSE)));
+        when(accountRepository.listAccountNodes(LEDGER_ID)).thenReturn(List.of(
+                node("t-exp", null, "Expenses", AccountType.EXPENSE),
+                node("t-food", "t-exp", "Food", AccountType.EXPENSE)));
+        when(accountRepository.create(eq(LEDGER_ID), any(Account.class))).thenAnswer(inv -> inv.getArgument(1));
+
+        accountService.copyAccounts(USER_ID, LEDGER_SLUG, SOURCE_SLUG);
+
+        var created = capturedCreates(1).getFirst();
+        assertThat(created.parentAccountId()).isNull();
+        assertThat(created.slug()).isEqualTo("food-1");
+    }
+
+    @Test
+    void copyAccounts_twice_createsNothingTheSecondTime() {
+        givenLedgers();
+        var sourceTree = List.of(
+                node("s-exp", null, "Expenses", AccountType.EXPENSE),
+                node("s-food", "s-exp", "Food", AccountType.EXPENSE));
+        when(accountRepository.listAccountNodes(SOURCE_ID)).thenReturn(sourceTree);
+        when(accountRepository.listAccountNodes(LEDGER_ID)).thenReturn(List.of(
+                node("t-exp", null, "Expenses", AccountType.EXPENSE),
+                node("t-food", "t-exp", "Food", AccountType.EXPENSE)));
+
+        var result = accountService.copyAccounts(USER_ID, LEDGER_SLUG, SOURCE_SLUG);
+
+        assertThat(result).isEmpty();
+        verify(accountRepository, never()).create(any(), any());
+    }
+
+    @Test
+    void copyAccounts_storedCycleInSource_terminatesAndSkipsTheCycle() {
+        givenLedgers();
+        when(accountRepository.listAccountNodes(SOURCE_ID)).thenReturn(List.of(
+                node("s-bank", null, "Bank", AccountType.ASSET),
+                node("s-a", "s-b", "Loop A", AccountType.ASSET),
+                node("s-b", "s-a", "Loop B", AccountType.ASSET)));
+        when(accountRepository.listAccountNodes(LEDGER_ID)).thenReturn(List.of());
+        when(accountRepository.create(eq(LEDGER_ID), any(Account.class))).thenAnswer(inv -> inv.getArgument(1));
+
+        var result = accountService.copyAccounts(USER_ID, LEDGER_SLUG, SOURCE_SLUG);
+
+        assertThat(result).extracting(Account::name).containsExactly("Bank");
+    }
+
+    @Test
+    void copyAccounts_unknownOrForeignSource_throwsWithoutWriting() {
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(ledgerRepository.findRefBySlug(USER_ID, "someone-elses")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> accountService.copyAccounts(USER_ID, LEDGER_SLUG, "someone-elses"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Source ledger not found");
+        verify(accountRepository, never()).create(any(), any());
+    }
+
+    @Test
+    void copyAccounts_fromItself_throwsWithoutWriting() {
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+
+        assertThatThrownBy(() -> accountService.copyAccounts(USER_ID, LEDGER_SLUG, LEDGER_SLUG))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("itself");
+        verify(accountRepository, never()).create(any(), any());
     }
 
     private LedgerRef createTestLedger() {

@@ -49,11 +49,12 @@ import type { AccountResource, EnvelopeResource } from "@/api/types"
 import { buildTree, countTreeNodes, collectDescendantIds, type TreeNode } from "@/lib/tree"
 import { useExpandableTree } from "@/hooks/use-expandable-tree"
 import { formatCurrency } from "@/lib/utils"
-import { Plus, Trash2, Wallet, MoreHorizontal, Pencil, ChevronRight, ChevronDown } from "lucide-react"
+import { Plus, Trash2, Wallet, MoreHorizontal, Pencil, ChevronRight, ChevronDown, Copy } from "lucide-react"
 import { AccountAutocomplete } from "@/components/AccountAutocomplete"
 import { SignInRequired } from "@/components/SignInRequired"
 import { EmptyState } from "@/components/EmptyState"
 import { LedgerSelector } from "@/components/LedgerSelector"
+import { CopyAccountsDialog } from "@/components/CopyAccountsDialog"
 
 const accountTypeColors: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   ASSET: "default",
@@ -322,6 +323,7 @@ export function Accounts() {
   const { ledgers, selectedLedgerSlug, setSelectedLedgerSlug, selectedLedger } = ledgerSelection
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
+  const [isCopyDialogOpen, setIsCopyDialogOpen] = useState(false)
   const [editingAccount, setEditingAccount] = useState<AccountResource | null>(null)
   const [formData, setFormData] = useState<AccountFormData>({
     name: "",
@@ -358,6 +360,8 @@ export function Accounts() {
   const { isLoading } = combineQueries(ledgerSelection, accountsQuery, envelopesQuery, mappingsQuery)
   const isCreating = createAccountMutation.isPending || setEnvelopeAccountsMutation.isPending
   const isUpdating = updateAccountMutation.isPending || setEnvelopeAccountsMutation.isPending
+  // Copying needs another ledger to copy from.
+  const canCopyAccounts = !!selectedLedger && ledgers.length > 1
 
   // Surface fetch failures as a toast (mutations report their own errors inline).
   useQueryErrorToast([ledgerSelection, accountsQuery, envelopesQuery, mappingsQuery])
@@ -541,11 +545,28 @@ export function Accounts() {
             {t("accounts.subtitle")}
           </p>
         </div>
-        <Button disabled={!selectedLedgerSlug} onClick={() => setIsCreateDialogOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" />
-          {t("accounts.newAccount")}
-        </Button>
+        <div className="flex gap-2">
+          {canCopyAccounts && (
+            <Button variant="outline" onClick={() => setIsCopyDialogOpen(true)}>
+              <Copy className="mr-2 h-4 w-4" />
+              {t("accounts.copy.button")}
+            </Button>
+          )}
+          <Button disabled={!selectedLedgerSlug} onClick={() => setIsCreateDialogOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            {t("accounts.newAccount")}
+          </Button>
+        </div>
       </div>
+
+      {selectedLedger && (
+        <CopyAccountsDialog
+          open={isCopyDialogOpen}
+          onOpenChange={setIsCopyDialogOpen}
+          ledger={selectedLedger}
+          ledgers={ledgers}
+        />
+      )}
 
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
         <DialogContent>
@@ -683,10 +704,18 @@ export function Accounts() {
               title={t("accounts.noAccounts")}
               description={t("accounts.noAccountsDescription")}
               action={
-                <Button onClick={() => setIsCreateDialogOpen(true)}>
-                  <Plus className="mr-2 h-4 w-4" />
-                  {t("accounts.createAccount")}
-                </Button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button onClick={() => setIsCreateDialogOpen(true)}>
+                    <Plus className="mr-2 h-4 w-4" />
+                    {t("accounts.createAccount")}
+                  </Button>
+                  {canCopyAccounts && (
+                    <Button variant="outline" onClick={() => setIsCopyDialogOpen(true)}>
+                      <Copy className="mr-2 h-4 w-4" />
+                      {t("accounts.copy.button")}
+                    </Button>
+                  )}
+                </div>
               }
             />
           )}

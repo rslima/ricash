@@ -5,6 +5,7 @@ import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.PagedModel;
 import org.springframework.http.ResponseEntity;
@@ -86,6 +87,23 @@ public class AccountController {
 
         Account updatedAccount = accountService.update(authenticatedUser.userId(principal), ledgerSlug, accountId, request);
         return toEntityModel(ledgerSlug, updatedAccount, principal);
+    }
+
+    /**
+     * Copies another of the caller's ledgers' account tree into this ledger
+     * (no transactions); answers with the accounts it created.
+     */
+    @PostMapping("/copy")
+    public CollectionModel<EntityModel<AccountResource>> copyAccounts(
+            @PathVariable String ledgerSlug,
+            JwtAuthenticationToken principal,
+            @Valid @RequestBody CopyAccountsRequest request) {
+
+        var copied = accountService.copyAccounts(authenticatedUser.userId(principal), ledgerSlug,
+                request.sourceLedgerSlug());
+        return CollectionModel.of(copied.stream()
+                .map(account -> toEntityModel(ledgerSlug, account, principal))
+                .toList());
     }
 
     @GetMapping(value = "/balance-summary", produces = { MediaType.APPLICATION_JSON_VALUE, JSON_API_VALUE })

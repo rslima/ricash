@@ -8,6 +8,7 @@ import {
   createAccount,
   updateAccount,
   deleteAccount,
+  copyAccounts,
   type CreateAccountData,
   type UpdateAccountData,
 } from "./accounts"
@@ -40,6 +41,15 @@ export function useCreateAccount(ledgerSlug: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (data: CreateAccountData) => createAccount(ledgerSlug, data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: accountKeys.ledger(ledgerSlug) }),
+  })
+}
+
+// Like a create: only adds accounts, which nothing else has cached yet.
+export function useCopyAccounts(ledgerSlug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (sourceLedgerSlug: string) => copyAccounts(ledgerSlug, sourceLedgerSlug),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: accountKeys.ledger(ledgerSlug) }),
   })
 }

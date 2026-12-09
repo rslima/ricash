@@ -13,6 +13,8 @@ export interface CreateLedgerData {
   name: string
   description?: string
   currency: string
+  /** Slug of another ledger whose accounts (not transactions) the new one starts with. */
+  copyAccountsFrom?: string
 }
 
 export async function createLedger(data: CreateLedgerData): Promise<JsonApiResponse<LedgerResource>> {
