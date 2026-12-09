@@ -160,8 +160,8 @@ The deploy jobs build a Docker image, push it to the DigitalOcean container regi
 
 Platform alerts are part of that Terraform and go by email to `alert_emails`, which must be verified emails of DigitalOcean team members:
 
-- App Platform: a failed deploy, any API restart (a crash, an out-of-memory kill or a failed health check), memory above 90% or CPU above 85% for 10 minutes.
-- Uptime check on `/actuator/health` from three regions: down everywhere for 2 minutes, slower than 2 s for 10 minutes, or a certificate expiring within 14 days.
+- App Platform: a failed deploy or custom domain, more than one API restart in 5 minutes (crashes, out-of-memory kills or failed health checks), memory above 90% or CPU above 85% for 10 minutes.
+- Uptime check on `https://<app_domain>/api/actuator/health` from three regions: down everywhere for 2 minutes, slower than 2 s for 10 minutes, or a certificate expiring within 14 days.
 - Managed database: CPU above 85%, memory above 90% or disk above 80%.
 
 Production configuration for the API comes from `application-prod.yml` and these environment variables:

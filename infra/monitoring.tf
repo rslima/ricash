@@ -1,11 +1,14 @@
 # Platform alerts: what the app cannot report about itself. App-level alerts
 # (failed deploys, restarts, CPU and memory) live in the app spec in app.tf.
 
-# From outside, through the public ingress, like a user. The health endpoint
-# includes the database, so a database outage counts as down.
+# From outside, through the public ingress, like a user. The ingress strips
+# the /api prefix, so this reaches the API's /actuator/health (the /actuator
+# rule would strip that prefix instead and hit a path that needs sign-in).
+# The health endpoint includes the database, so a database outage counts as
+# down.
 resource "digitalocean_uptime_check" "api_health" {
   name    = "ricash-api-health"
-  target  = "${digitalocean_app.ricash.live_url}/actuator/health"
+  target  = "${digitalocean_app.ricash.live_url}/api/actuator/health"
   type    = "https"
   regions = ["us_east", "us_west", "eu_west"]
 }
