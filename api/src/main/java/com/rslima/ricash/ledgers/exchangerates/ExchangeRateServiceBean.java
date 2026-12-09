@@ -14,7 +14,10 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @RequiredArgsConstructor
@@ -170,6 +173,55 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
             }
         }
         return refreshed;
+    }
+
+    // Deliberately NOT @Transactional, like the daily sweep: one external HTTP
+    // call per pair. Each update is a single guarded statement and re-running
+    // the whole re-fetch is idempotent.
+    @Override
+    public StoredRatesRefetch refetchStoredRates() {
+        Map<CurrencyPair, List<ExchangeRate>> byPair = new LinkedHashMap<>();
+        for (ExchangeRate stored : exchangeRateRepository.findAllExternal()) {
+            byPair.computeIfAbsent(new CurrencyPair(stored.fromCurrency(), stored.toCurrency()),
+                pair -> new ArrayList<>()).add(stored);
+        }
+
+        int changed = 0;
+        int unchanged = 0;
+        int unavailable = 0;
+        for (Map.Entry<CurrencyPair, List<ExchangeRate>> entry : byPair.entrySet()) {
+            final CurrencyPair pair = entry.getKey();
+            final List<ExchangeRate> stored = entry.getValue();
+
+            Map<LocalDate, BigDecimal> fresh;
+            try {
+                fresh = externalExchangeRateService.fetchRates(pair.fromCurrency(), pair.toCurrency(),
+                    stored.stream().map(ExchangeRate::effectiveDate).toList());
+            } catch (RuntimeException e) {
+                log.warn("Failed to re-fetch rates {} -> {}: {}", pair.fromCurrency(), pair.toCurrency(), e.getMessage());
+                unavailable += stored.size();
+                continue;
+            }
+
+            for (ExchangeRate rate : stored) {
+                BigDecimal value = fresh.get(rate.effectiveDate());
+                if (value == null) {
+                    unavailable++;
+                } else if (value.compareTo(rate.rate()) == 0) {
+                    unchanged++;
+                } else if (exchangeRateRepository.updateExternalRate(rate.id(),
+                        value.setScale(RATE_SCALE, RoundingMode.HALF_UP)) == 1) {
+                    changed++;
+                } else {
+                    // Replaced by a MANUAL rate (or deleted) since it was read.
+                    unchanged++;
+                }
+            }
+        }
+
+        log.info("Re-fetched stored exchange rates for {} pair(s): {} changed, {} unchanged, {} unavailable",
+            byPair.size(), changed, unchanged, unavailable);
+        return new StoredRatesRefetch(byPair.size(), changed, unchanged, unavailable);
     }
 
     /** A rate the user entered for today must win over the scheduled fetch. */

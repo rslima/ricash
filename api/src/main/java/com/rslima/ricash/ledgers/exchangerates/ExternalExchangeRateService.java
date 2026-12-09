@@ -11,9 +11,14 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /**
  * Fetches exchange rates from EODHD's forex end-of-day data (eodhd.com), read
@@ -53,40 +58,77 @@ public class ExternalExchangeRateService {
      *         the lookback window
      */
     public Optional<BigDecimal> fetchRate(String fromCurrency, String toCurrency, LocalDate date) {
+        return Optional.ofNullable(fetchRates(fromCurrency, toCurrency, List.of(date)).get(date));
+    }
+
+    /**
+     * Fetches one pair's rates for several dates with a single request over
+     * their whole range (two when only the inverse pair has data). Each date
+     * gets the close of the latest bar on or before it, at most
+     * {@link #LOOKBACK_DAYS} earlier.
+     *
+     * @return the rate per date; dates without a close in their lookback
+     *         window are absent, and the map is empty when no token is
+     *         configured or the provider is unavailable
+     */
+    public Map<LocalDate, BigDecimal> fetchRates(String fromCurrency, String toCurrency, Collection<LocalDate> dates) {
         final String from = fromCurrency.toUpperCase(Locale.ROOT);
         final String to = toCurrency.toUpperCase(Locale.ROOT);
 
+        if (dates.isEmpty()) {
+            return Map.of();
+        }
         if (apiToken().isBlank()) {
             log.warn("No EODHD API token configured (ricash.exchange-rates.api-token); skipping rate fetch {} -> {}",
                     from, to);
-            return Optional.empty();
+            return Map.of();
         }
 
-        Optional<BigDecimal> direct = latestClose(from + to + ".FOREX", date);
-        if (direct.isPresent()) {
-            BigDecimal rate = direct.get().setScale(RATE_SCALE, RoundingMode.HALF_UP);
-            log.info("Fetched EODHD rate {} -> {} = {} for {}", from, to, rate, date);
-            return Optional.of(rate);
+        final LocalDate first = Collections.min(dates);
+        final LocalDate last = Collections.max(dates);
+
+        boolean inverted = false;
+        NavigableMap<LocalDate, BigDecimal> closes = closes(from + to + ".FOREX", first, last);
+        if (closes.isEmpty()) {
+            inverted = true;
+            closes = closes(to + from + ".FOREX", first, last);
+        }
+        if (closes.isEmpty()) {
+            log.warn("EODHD has no rate for {} -> {} between {} and {}", from, to, first.minusDays(LOOKBACK_DAYS), last);
+            return Map.of();
         }
 
-        Optional<BigDecimal> inverse = latestClose(to + from + ".FOREX", date);
-        if (inverse.isPresent()) {
-            BigDecimal rate = BigDecimal.ONE.divide(inverse.get(), RATE_SCALE, RoundingMode.HALF_UP);
-            log.info("Fetched EODHD rate {} -> {} = {} for {} (inverted from {}{})", from, to, rate, date, to, from);
-            return Optional.of(rate);
+        Map<LocalDate, BigDecimal> rates = new TreeMap<>();
+        for (LocalDate date : dates) {
+            Map.Entry<LocalDate, BigDecimal> bar = closes.floorEntry(date);
+            if (bar == null || bar.getKey().isBefore(date.minusDays(LOOKBACK_DAYS))) {
+                continue;
+            }
+            rates.put(date, inverted
+                    ? BigDecimal.ONE.divide(bar.getValue(), RATE_SCALE, RoundingMode.HALF_UP)
+                    : bar.getValue().setScale(RATE_SCALE, RoundingMode.HALF_UP));
         }
 
-        log.warn("EODHD has no rate for {} -> {} on or before {}", from, to, date);
-        return Optional.empty();
+        if (dates.size() == 1 && rates.size() == 1) {
+            log.info("Fetched EODHD rate {} -> {} = {} for {}{}", from, to, rates.get(first), first,
+                    inverted ? " (inverted from " + to + from + ")" : "");
+        } else {
+            log.info("Fetched EODHD rates {} -> {} for {} of {} date(s) between {} and {}{}", from, to,
+                    rates.size(), dates.size(), first, last, inverted ? " (inverted from " + to + from + ")" : "");
+        }
+        return rates;
     }
 
-    /** The close of the latest bar dated on or before {@code date}, if positive. */
-    private Optional<BigDecimal> latestClose(String ticker, LocalDate date) {
+    /**
+     * The positive closes of one ticker's bars dated from {@link #LOOKBACK_DAYS}
+     * before {@code first} through {@code last}, by date.
+     */
+    private NavigableMap<LocalDate, BigDecimal> closes(String ticker, LocalDate first, LocalDate last) {
         List<EodBar> bars;
         try {
             bars = restClient.get()
                     .uri(properties.baseUrl() + "/eod/{ticker}?api_token={token}&fmt=json&from={from}&to={to}",
-                            ticker, apiToken(), date.minusDays(LOOKBACK_DAYS), date)
+                            ticker, apiToken(), first.minusDays(LOOKBACK_DAYS), last)
                     .retrieve()
                     .body(new ParameterizedTypeReference<List<EodBar>>() {
                     });
@@ -95,29 +137,24 @@ public class ExternalExchangeRateService {
             // must collapse to "unavailable" without the raw message, which
             // can embed the request URL and token, escaping to callers.
             log.warn("Failed to fetch EODHD forex data for {}: {}", ticker, sanitize(e.getMessage()));
-            return Optional.empty();
+            return new TreeMap<>();
         }
 
+        NavigableMap<LocalDate, BigDecimal> closes = new TreeMap<>();
         if (bars == null) {
-            return Optional.empty();
+            return closes;
         }
-
         // Never trust the `to` bound alone: EODHD reinterprets parameters it
         // does not like rather than rejecting them.
-        LocalDate latestDate = null;
-        BigDecimal latestClose = null;
         for (EodBar bar : bars) {
             LocalDate barDate = parseDate(bar);
-            if (barDate == null || barDate.isAfter(date)
+            if (barDate == null || barDate.isAfter(last)
                     || bar.close() == null || bar.close().signum() <= 0) {
                 continue;
             }
-            if (latestDate == null || barDate.isAfter(latestDate)) {
-                latestDate = barDate;
-                latestClose = bar.close();
-            }
+            closes.put(barDate, bar.close());
         }
-        return Optional.ofNullable(latestClose);
+        return closes;
     }
 
     private LocalDate parseDate(EodBar bar) {

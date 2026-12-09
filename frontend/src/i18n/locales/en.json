@@ -287,6 +287,14 @@
     "fetchRateTitle": "Fetch Exchange Rate",
     "fetchRateDescription": "Fetch the market rate from EODHD: the closing rate on the selected date, or the last one before it on weekends and holidays. This overwrites any existing rate for the selected date.",
     "fetching": "Fetching...",
+    "refetch": {
+      "button": "Re-fetch Provider Rates",
+      "title": "Re-fetch Provider Rates",
+      "description": "Fetch every stored provider rate again from EODHD and overwrite the ones that changed. Rates you entered manually are never touched. Uses one EODHD API call per currency pair.",
+      "confirm": "Re-fetch",
+      "running": "Re-fetching...",
+      "done": "Provider rates re-fetched: {{changed}} changed, {{unchanged}} unchanged, {{unavailable}} unavailable"
+    },
     "confirmDelete": "Are you sure you want to delete this exchange rate?"
   },
   "settings": {
@@ -487,6 +495,8 @@
     "deleteFailed": "Failed to delete. Please try again.",
     "copyFailed": "Couldn't copy the error ID",
     "fetchRateFailed": "Could not fetch a rate for this currency pair and date. The provider may not have it.",
+    "copyFromLedgerFailed": "Failed to copy. Please try again.",
+    "refetchRatesFailed": "Could not re-fetch the provider rates. Please try again.",
     "exportFailed": "Failed to export transactions",
     "requestId": "Error ID: {{id}}",
     "copyRequestId": "Copy ID",

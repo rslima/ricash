@@ -103,6 +103,16 @@ export interface ExchangeRateAttributes {
 
 export type ExchangeRateResource = JsonApiResource<"exchange-rates", ExchangeRateAttributes>
 
+/** Outcome of POST /exchange-rates/refetch: counts of stored provider rates. */
+export interface ExchangeRateRefetchAttributes {
+  pairs: number
+  changed: number
+  unchanged: number
+  unavailable: number
+}
+
+export type ExchangeRateRefetchResource = JsonApiResource<"exchange-rate-refetches", ExchangeRateRefetchAttributes>
+
 // Instrument types
 
 export type InstrumentType = "STOCK" | "ETF" | "TREASURY_BOND" | "FIXED_INCOME" | "FUND"

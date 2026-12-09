@@ -1,5 +1,11 @@
 import { apiClient } from "./client"
-import type { ExchangeRateResource, JsonApiListResponse, JsonApiResponse, PaginationParams } from "./types"
+import type {
+  ExchangeRateRefetchResource,
+  ExchangeRateResource,
+  JsonApiListResponse,
+  JsonApiResponse,
+  PaginationParams,
+} from "./types"
 
 export interface CreateExchangeRateInput {
   fromCurrency: string
@@ -37,4 +43,13 @@ export interface FetchExchangeRateInput {
  */
 export async function fetchExchangeRate(input: FetchExchangeRateInput): Promise<JsonApiResponse<ExchangeRateResource>> {
   return apiClient.post("/exchange-rates/fetch", input)
+}
+
+/**
+ * Re-fetches every stored provider rate (source EXTERNAL_API) from the
+ * provider, one request per currency pair, overwriting the rates that
+ * changed. MANUAL rates are never touched. Backed by POST /exchange-rates/refetch.
+ */
+export async function refetchExchangeRates(): Promise<JsonApiResponse<ExchangeRateRefetchResource>> {
+  return apiClient.post("/exchange-rates/refetch")
 }

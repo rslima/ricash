@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
+import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -99,5 +100,20 @@ public class ExchangeRateJdbcRepository implements ExchangeRateRepository {
                 rs.getString("from_currency"),
                 rs.getString("to_currency")))
             .list();
+    }
+
+    @Override
+    public List<ExchangeRate> findAllExternal() {
+        return jdbcClient.sql(sqlFiles.load("exchange-rates/find-all-external.sql"))
+            .query(ROW_MAPPER)
+            .list();
+    }
+
+    @Override
+    public int updateExternalRate(String id, BigDecimal rate) {
+        return jdbcClient.sql(sqlFiles.load("exchange-rates/update-external-rate.sql"))
+            .param("id", id)
+            .param("rate", rate)
+            .update();
     }
 }

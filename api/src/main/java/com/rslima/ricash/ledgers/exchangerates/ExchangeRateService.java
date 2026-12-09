@@ -79,4 +79,12 @@ public interface ExchangeRateService {
      * @return the number of pairs successfully refreshed
      */
     int refreshAllKnownRates();
+
+    /**
+     * Re-fetches every stored provider rate (source EXTERNAL_API) from the
+     * external provider, one request per currency pair over all its dates,
+     * and overwrites the rates whose value changed. MANUAL rates are never
+     * touched, including one the user enters while the re-fetch runs.
+     */
+    StoredRatesRefetch refetchStoredRates();
 }

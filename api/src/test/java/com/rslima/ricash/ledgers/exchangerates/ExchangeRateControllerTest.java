@@ -26,6 +26,7 @@ import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -78,6 +79,30 @@ class ExchangeRateControllerTest {
                         .content("{\"fromCurrency\":\"USD\",\"toCurrency\":\"BRL\",\"date\":\"2026-01-30\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errors[0].status", is("404")));
+    }
+
+    @Test
+    void refetchStoredRates_reportsTheCounts() throws Exception {
+        when(exchangeRateService.refetchStoredRates()).thenReturn(new StoredRatesRefetch(2, 5, 3, 1));
+
+        mockMvc.perform(post("/v1/exchange-rates/refetch")
+                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.type", is("exchange-rate-refetches")))
+                .andExpect(jsonPath("$.data.id").isNotEmpty())
+                .andExpect(jsonPath("$.data.attributes.pairs", is(2)))
+                .andExpect(jsonPath("$.data.attributes.changed", is(5)))
+                .andExpect(jsonPath("$.data.attributes.unchanged", is(3)))
+                .andExpect(jsonPath("$.data.attributes.unavailable", is(1)));
+    }
+
+    @Test
+    void refetchStoredRates_withoutAuthentication_isRejected() throws Exception {
+        // Unauthenticated POSTs are refused with 403, as for POST /v1/ledgers.
+        mockMvc.perform(post("/v1/exchange-rates/refetch").accept(JSON_API_VALUE))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(exchangeRateService);
     }
 
     @Test

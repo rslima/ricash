@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.exchangerates;
 
+import com.github.f4b6a3.uuid.UuidCreator;
 import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
 import jakarta.validation.Valid;
@@ -51,6 +52,18 @@ public class ExchangeRateController {
                         request.fromCurrency(), request.toCurrency(), request.date()));
 
         return toEntityModel(exchangeRateMapper.toResource(saved));
+    }
+
+    /**
+     * Re-fetches every stored provider rate from the external provider and
+     * reports how many changed. MANUAL rates are never touched.
+     */
+    @PostMapping("/refetch")
+    public EntityModel<ExchangeRateRefetchResource> refetchStoredRates(JwtAuthenticationToken principal) {
+        var result = exchangeRateService.refetchStoredRates();
+        return EntityModel.of(new ExchangeRateRefetchResource(
+                UuidCreator.getTimeOrderedEpoch().toString(),
+                result.pairs(), result.changed(), result.unchanged(), result.unavailable()));
     }
 
     @DeleteMapping("/{id}")

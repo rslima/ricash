@@ -54,4 +54,18 @@ public interface ExchangeRateRepository {
      * are not returned.
      */
     List<CurrencyPair> findDistinctExternalPairs();
+
+    /**
+     * Lists every externally fetched rate (source EXTERNAL_API), ordered by
+     * pair and date. MANUAL rates are not returned.
+     */
+    List<ExchangeRate> findAllExternal();
+
+    /**
+     * Sets the rate of a stored external rate, only while its source is still
+     * EXTERNAL_API, so a rate the user has since replaced by hand is kept.
+     *
+     * @return the number of rows updated (0 or 1)
+     */
+    int updateExternalRate(String id, BigDecimal rate);
 }
