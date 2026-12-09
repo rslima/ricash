@@ -2,9 +2,9 @@ resource "auth0_resource_server" "ricash_api" {
   name       = "Ricash API"
   identifier = var.auth0_api_audience
 
-  signing_alg                                = "RS256"
-  allow_offline_access                       = true
-  token_lifetime                             = 86400
+  signing_alg                                     = "RS256"
+  allow_offline_access                            = true
+  token_lifetime                                  = 86400
   skip_consent_for_verifiable_first_party_clients = true
 }
 
@@ -13,18 +13,10 @@ resource "auth0_client" "ricash_spa" {
   app_type        = "spa"
   oidc_conformant = true
 
-  callbacks = compact([
-    var.app_domain != "" ? "https://${var.app_domain}/callback" : "",
-    "http://localhost:5173/callback",
-  ])
-  allowed_logout_urls = compact([
-    var.app_domain != "" ? "https://${var.app_domain}" : "",
-    "http://localhost:5173",
-  ])
-  web_origins = compact([
-    var.app_domain != "" ? "https://${var.app_domain}" : "",
-    "http://localhost:5173",
-  ])
+  # Production only: dev signs in through Keycloak, never this client.
+  callbacks           = ["https://${var.app_domain}/callback"]
+  allowed_logout_urls = ["https://${var.app_domain}"]
+  web_origins         = ["https://${var.app_domain}"]
 
   jwt_configuration {
     alg = "RS256"
@@ -36,16 +28,16 @@ resource "auth0_client" "ricash_spa" {
   ]
 
   refresh_token {
-    rotation_type   = "rotating"
-    expiration_type = "expiring"
-    token_lifetime  = 2592000 # 30 days
+    rotation_type       = "rotating"
+    expiration_type     = "expiring"
+    token_lifetime      = 2592000 # 30 days
     idle_token_lifetime = 1296000 # 15 days
   }
 }
 
 resource "auth0_action" "add_claims" {
   name    = "Add custom claims"
-  runtime = "node18"
+  runtime = "node22"
 
   supported_triggers {
     id      = "post-login"

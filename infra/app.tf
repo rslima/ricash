@@ -1,10 +1,17 @@
 resource "digitalocean_app" "ricash" {
   spec {
-    name   = "ricash"
-    region = var.do_region
+    name = "ricash"
+    # App Platform regions have no datacenter number (sfo3 -> sfo).
+    region = substr(var.do_region, 0, 3)
 
     alert {
       rule = "DEPLOYMENT_FAILED"
+      destinations {
+        emails = var.alert_emails
+      }
+    }
+    alert {
+      rule = "DOMAIN_FAILED"
       destinations {
         emails = var.alert_emails
       }
@@ -20,6 +27,7 @@ resource "digitalocean_app" "ricash" {
       image {
         registry_type = "DOCR"
         repository    = "ricash-api"
+        tag           = "latest"
         deploy_on_push {
           enabled = true
         }
@@ -31,13 +39,14 @@ resource "digitalocean_app" "ricash" {
         period_seconds        = 15
       }
 
-      # Any restart: deploys don't count, so this is a crash, an out-of-memory
-      # kill on the 512 MB instance, or a failed health check (it includes
-      # the database).
+      # A crash loop: deploys don't count, so these are crashes, out-of-memory
+      # kills on the 512 MB instance, or failed health checks (they include
+      # the database). DigitalOcean rejects a threshold of 0, so a single
+      # restart is left to the Grafana alerts.
       alert {
         rule     = "RESTART_COUNT"
         operator = "GREATER_THAN"
-        value    = 0
+        value    = 1
         window   = "FIVE_MINUTES"
         destinations {
           emails = var.alert_emails
@@ -69,18 +78,25 @@ resource "digitalocean_app" "ricash" {
         value = "prod"
       }
       env {
-        key   = "DATABASE_URL"
-        value = "jdbc:postgresql://${digitalocean_database_cluster.ricash.private_host}:${digitalocean_database_cluster.ricash.port}/${digitalocean_database_db.ricash.name}?sslmode=require"
+        key = "DATABASE_URL"
+        # The public host: App Platform apps are not on the database's private
+        # network, so the private host is unreachable (the firewall admits
+        # only this app).
+        value = "jdbc:postgresql://${digitalocean_database_cluster.ricash.host}:${digitalocean_database_cluster.ricash.port}/${digitalocean_database_db.ricash.name}?sslmode=require"
         type  = "SECRET"
       }
+      # The cluster's admin user (doadmin): it owns every table in the ricash
+      # database, so the least-privilege ricash user gets "permission denied".
+      # Moving the API to that user needs the tables reassigned first (see
+      # CLAUDE.md, Known Follow-ups).
       env {
         key   = "DATABASE_USERNAME"
-        value = digitalocean_database_user.ricash.name
+        value = digitalocean_database_cluster.ricash.user
         type  = "SECRET"
       }
       env {
         key   = "DATABASE_PASSWORD"
-        value = digitalocean_database_user.ricash.password
+        value = digitalocean_database_cluster.ricash.password
         type  = "SECRET"
       }
       env {
@@ -93,7 +109,7 @@ resource "digitalocean_app" "ricash" {
       }
       env {
         key   = "CORS_ALLOWED_ORIGINS"
-        value = "${var.app_domain != "" ? "https://${var.app_domain}" : ""}"
+        value = "https://${var.app_domain}"
       }
       env {
         key   = "EODHD_API_TOKEN"
@@ -110,27 +126,32 @@ resource "digitalocean_app" "ricash" {
 
       github {
         repo           = "rslima/ricash"
-        branch         = "master"
+        branch         = "develop"
         deploy_on_push = true
       }
 
       source_dir = "frontend"
 
+      # Baked into the bundle at build time.
       env {
         key   = "VITE_AUTH_AUTHORITY"
         value = "https://${var.auth0_domain}"
+        scope = "BUILD_TIME"
       }
       env {
         key   = "VITE_AUTH_CLIENT_ID"
         value = auth0_client.ricash_spa.client_id
+        scope = "BUILD_TIME"
       }
       env {
         key   = "VITE_AUTH_AUDIENCE"
         value = var.auth0_api_audience
+        scope = "BUILD_TIME"
       }
       env {
         key   = "VITE_API_BASE_URL"
-        value = var.app_domain != "" ? "https://${var.app_domain}/api" : ""
+        value = "https://${var.app_domain}/api/v1"
+        scope = "BUILD_TIME"
       }
 
       catchall_document = "index.html"
@@ -171,5 +192,10 @@ resource "digitalocean_app" "ricash" {
         }
       }
     }
+  }
+
+  # Recreating it would drop the custom domain and its deployment history.
+  lifecycle {
+    prevent_destroy = true
   }
 }

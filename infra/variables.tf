@@ -61,9 +61,13 @@ variable "eodhd_api_token" {
 }
 
 variable "app_domain" {
-  description = "Custom domain for the application (optional)"
+  description = "The app's public domain (e.g. ricash.app): Auth0 callbacks, CORS and the frontend's API URL derive from it"
   type        = string
-  default     = ""
+
+  validation {
+    condition     = length(trimspace(var.app_domain)) > 0
+    error_message = "app_domain must be set: without it production sign-in, CORS and the frontend's API URL break."
+  }
 }
 
 variable "environment" {

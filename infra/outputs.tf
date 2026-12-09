@@ -1,11 +1,11 @@
 output "app_url" {
   description = "Application URL"
-  value       = "https://${digitalocean_app.ricash.default_ingress}"
+  value       = digitalocean_app.ricash.live_url
 }
 
 output "api_url" {
   description = "API URL"
-  value       = "https://${digitalocean_app.ricash.default_ingress}/api"
+  value       = "${digitalocean_app.ricash.live_url}/api"
 }
 
 output "database_host" {
