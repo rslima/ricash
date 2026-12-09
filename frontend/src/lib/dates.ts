@@ -12,10 +12,25 @@ export const MONTH_KEYS = [
  * already tomorrow in the evening west of Greenwich.
  */
 export function todayISO(): string {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, "0")
-  const day = String(now.getDate()).padStart(2, "0")
-  return `${now.getFullYear()}-${month}-${day}`
+  return toLocalISODate(new Date())
+}
+
+/**
+ * The local date `months` months before `from` (default: now), as YYYY-MM-DD.
+ * A day the earlier month lacks becomes its last day: 3 months before
+ * 31 May is 28 (or 29) February, not 3 March.
+ */
+export function monthsAgoISO(months: number, from: Date = new Date()): string {
+  const target = new Date(from.getFullYear(), from.getMonth() - months, 1)
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()
+  target.setDate(Math.min(from.getDate(), lastDay))
+  return toLocalISODate(target)
+}
+
+function toLocalISODate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+  return `${date.getFullYear()}-${month}-${day}`
 }
 
 /** Localized "Month YYYY" label for a 1-based month. */

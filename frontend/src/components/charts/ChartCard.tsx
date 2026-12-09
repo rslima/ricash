@@ -8,18 +8,21 @@ interface ChartCardProps {
   isLoading: boolean
   isEmpty: boolean
   emptyLabel: string
+  /** Pickers shown above the chart whatever its state, so an empty selection can be changed. */
+  controls?: ReactNode
   children: ReactNode
 }
 
-/** The Card + loading-skeleton + no-data shell shared by the dashboard charts. */
-export function ChartCard({ title, description, isLoading, isEmpty, emptyLabel, children }: ChartCardProps) {
+/** The Card + loading-skeleton + no-data shell shared by the charts. */
+export function ChartCard({ title, description, isLoading, isEmpty, emptyLabel, controls, children }: ChartCardProps) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        {controls}
         {isLoading ? (
           <Skeleton className="h-[300px] w-full" />
         ) : isEmpty ? (

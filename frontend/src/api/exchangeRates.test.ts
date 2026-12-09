@@ -1,5 +1,12 @@
 import { describe, it, expect, vi } from "vitest"
-import { getExchangeRates, createExchangeRate, deleteExchangeRate, refetchExchangeRates } from "./exchangeRates"
+import {
+  getExchangeRates,
+  createExchangeRate,
+  deleteExchangeRate,
+  refetchExchangeRates,
+  getExchangeRatePairs,
+  getExchangeRateHistory,
+} from "./exchangeRates"
 import { apiClient } from "./client"
 import type { JsonApiListResponse, JsonApiResponse, ExchangeRateResource } from "./types"
 
@@ -85,5 +92,30 @@ describe("refetchExchangeRates", () => {
 
     expect(apiClient.post).toHaveBeenCalledWith("/exchange-rates/refetch")
     expect(result.data.attributes.changed).toBe(2)
+  })
+})
+
+describe("getExchangeRatePairs", () => {
+  it("fetches the pairs with stored rates", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: [] })
+
+    await getExchangeRatePairs()
+
+    expect(apiClient.get).toHaveBeenCalledWith("/exchange-rates/pairs")
+  })
+})
+
+describe("getExchangeRateHistory", () => {
+  it("fetches one pair's series from a date", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: [mockRate] })
+
+    const result = await getExchangeRateHistory({ fromCurrency: "USD", toCurrency: "BRL", since: "2026-01-01" })
+
+    expect(apiClient.get).toHaveBeenCalledWith("/exchange-rates/history", {
+      fromCurrency: "USD",
+      toCurrency: "BRL",
+      since: "2026-01-01",
+    })
+    expect(result.data).toHaveLength(1)
   })
 })

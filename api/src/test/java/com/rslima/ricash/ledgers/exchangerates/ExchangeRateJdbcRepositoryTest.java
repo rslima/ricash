@@ -93,6 +93,47 @@ class ExchangeRateJdbcRepositoryTest {
     }
 
     @Test
+    void findDistinctPairs_listsEveryPairWhateverItsSource() {
+        exchangeRateRepository.save(rate("USD", "BRL", "5.70", LocalDate.of(2026, 7, 14), "EXTERNAL_API"));
+        exchangeRateRepository.save(rate("USD", "BRL", "5.75", LocalDate.of(2026, 7, 15), "EXTERNAL_API"));
+        exchangeRateRepository.save(rate("GBP", "BRL", "7.00", LocalDate.of(2026, 7, 15), "MANUAL"));
+        exchangeRateRepository.save(rate("BRL", "USD", "0.17", LocalDate.of(2026, 7, 15), "EXTERNAL_API"));
+
+        assertThat(exchangeRateRepository.findDistinctPairs()).containsExactly(
+                new CurrencyPair("BRL", "USD"),
+                new CurrencyPair("GBP", "BRL"),
+                new CurrencyPair("USD", "BRL"));
+    }
+
+    @Test
+    void findHistory_returnsOnePairInDateOrder() {
+        exchangeRateRepository.save(rate("USD", "BRL", "5.75", LocalDate.of(2026, 7, 15), "EXTERNAL_API"));
+        exchangeRateRepository.save(rate("USD", "BRL", "5.60", LocalDate.of(2026, 7, 13), "MANUAL"));
+        exchangeRateRepository.save(rate("USD", "BRL", "5.70", LocalDate.of(2026, 7, 14), "EXTERNAL_API"));
+        // Neither the inverse nor another pair belongs to the series.
+        exchangeRateRepository.save(rate("BRL", "USD", "0.17", LocalDate.of(2026, 7, 14), "EXTERNAL_API"));
+        exchangeRateRepository.save(rate("EUR", "BRL", "6.10", LocalDate.of(2026, 7, 14), "EXTERNAL_API"));
+
+        assertThat(exchangeRateRepository.findHistory("USD", "BRL", null))
+                .extracting(ExchangeRate::effectiveDate, ExchangeRate::source)
+                .containsExactly(
+                        tuple(LocalDate.of(2026, 7, 13), "MANUAL"),
+                        tuple(LocalDate.of(2026, 7, 14), "EXTERNAL_API"),
+                        tuple(LocalDate.of(2026, 7, 15), "EXTERNAL_API"));
+    }
+
+    @Test
+    void findHistory_startsOnTheSinceDateInclusive() {
+        exchangeRateRepository.save(rate("USD", "BRL", "5.60", LocalDate.of(2026, 7, 13), "EXTERNAL_API"));
+        exchangeRateRepository.save(rate("USD", "BRL", "5.70", LocalDate.of(2026, 7, 14), "EXTERNAL_API"));
+        exchangeRateRepository.save(rate("USD", "BRL", "5.75", LocalDate.of(2026, 7, 15), "EXTERNAL_API"));
+
+        assertThat(exchangeRateRepository.findHistory("USD", "BRL", LocalDate.of(2026, 7, 14)))
+                .extracting(ExchangeRate::effectiveDate)
+                .containsExactly(LocalDate.of(2026, 7, 14), LocalDate.of(2026, 7, 15));
+    }
+
+    @Test
     void findDistinctExternalPairs_emptyTable_returnsEmptyList() {
         assertThat(exchangeRateRepository.findDistinctExternalPairs()).isEmpty();
     }

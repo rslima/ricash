@@ -3,6 +3,8 @@ import { exchangeRateKeys } from "./queryKeys"
 import type { PaginationParams } from "./types"
 import {
   getExchangeRates,
+  getExchangeRatePairs,
+  getExchangeRateHistory,
   createExchangeRate,
   deleteExchangeRate,
   fetchExchangeRate,
@@ -16,6 +18,24 @@ export function useExchangeRates(params?: PaginationParams, enabled = true) {
     queryKey: exchangeRateKeys.list(params),
     queryFn: () => getExchangeRates(params),
     enabled,
+  })
+}
+
+/** The pairs the rate chart can show. Rate mutations refresh it (exchangeRateKeys.all). */
+export function useExchangeRatePairs(enabled = true) {
+  return useQuery({
+    queryKey: exchangeRateKeys.pairs(),
+    queryFn: () => getExchangeRatePairs(),
+    enabled,
+  })
+}
+
+/** One pair's rates in date order from `since` on, for the rate chart. */
+export function useExchangeRateHistory(fromCurrency: string, toCurrency: string, since?: string, enabled = true) {
+  return useQuery({
+    queryKey: exchangeRateKeys.history(fromCurrency, toCurrency, since),
+    queryFn: () => getExchangeRateHistory({ fromCurrency, toCurrency, since }),
+    enabled: enabled && !!fromCurrency && !!toCurrency,
   })
 }
 

@@ -125,4 +125,58 @@ class ExchangeRateControllerTest {
                 .andExpect(jsonPath("$.data", hasSize(1)))
                 .andExpect(jsonPath("$.meta.page.totalElements", is(1)));
     }
+
+    @Test
+    void listPairs_returnsEachPairWithAStableId() throws Exception {
+        when(exchangeRateService.listPairs())
+                .thenReturn(List.of(new CurrencyPair("EUR", "BRL"), new CurrencyPair("USD", "BRL")));
+
+        mockMvc.perform(get("/v1/exchange-rates/pairs")
+                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(2)))
+                .andExpect(jsonPath("$.data[0].type", is("currency-pairs")))
+                .andExpect(jsonPath("$.data[0].id", is("EUR-BRL")))
+                .andExpect(jsonPath("$.data[1].attributes.fromCurrency", is("USD")))
+                .andExpect(jsonPath("$.data[1].attributes.toCurrency", is("BRL")));
+    }
+
+    @Test
+    void history_returnsThePairsSeriesFromTheSinceDate() throws Exception {
+        when(exchangeRateService.history("usd", "brl", LocalDate.of(2026, 1, 1))).thenReturn(List.of(testRate()));
+
+        mockMvc.perform(get("/v1/exchange-rates/history")
+                        .param("fromCurrency", "usd")
+                        .param("toCurrency", "brl")
+                        .param("since", "2026-01-01")
+                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].attributes.rate", is(5.75)))
+                .andExpect(jsonPath("$.data[0].attributes.effectiveDate", is("2026-01-30")));
+    }
+
+    @Test
+    void history_withoutSince_readsTheWholeSeries() throws Exception {
+        when(exchangeRateService.history("USD", "BRL", null)).thenReturn(List.of());
+
+        mockMvc.perform(get("/v1/exchange-rates/history")
+                        .param("fromCurrency", "USD")
+                        .param("toCurrency", "BRL")
+                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(0)));
+
+        verify(exchangeRateService).history("USD", "BRL", null);
+    }
+
+    @Test
+    void history_withoutThePair_returns400() throws Exception {
+        mockMvc.perform(get("/v1/exchange-rates/history")
+                        .param("fromCurrency", "USD")
+                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(exchangeRateService);
+    }
 }

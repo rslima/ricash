@@ -45,6 +45,12 @@ public class InstrumentPriceServiceBean implements InstrumentPriceService {
     }
 
     @Override
+    public List<InstrumentPrice> history(String userId, String ledgerSlug, String instrumentId, LocalDate since) {
+        final var instrument = requireInstrumentInLedger(userId, ledgerSlug, instrumentId);
+        return instrumentPriceRepository.findHistory(instrument.ledgerId(), instrument.id(), since);
+    }
+
+    @Override
     public Page<InstrumentPrice> listByLedger(String userId, String ledgerSlug, Pageable pageable) {
         final var ledger = ledgerAccess.requireLedger(userId, ledgerSlug);
         return instrumentPriceRepository.findByLedgerId(ledger.id(), pageable);

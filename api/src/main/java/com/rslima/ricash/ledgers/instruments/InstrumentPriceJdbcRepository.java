@@ -9,10 +9,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.sql.Date;
+import java.sql.Types;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 @RequiredArgsConstructor
@@ -67,6 +69,16 @@ public class InstrumentPriceJdbcRepository implements InstrumentPriceRepository 
         return jdbcClient.sql(sqlFiles.load("instrument-prices/find-all-by-instrument-id.sql"))
             .param("ledgerId", ledgerId)
             .param("instrumentId", instrumentId)
+            .query(this::mapRow)
+            .list();
+    }
+
+    @Override
+    public List<InstrumentPrice> findHistory(String ledgerId, String instrumentId, LocalDate since) {
+        return jdbcClient.sql(sqlFiles.load("instrument-prices/find-history.sql"))
+            .param("ledgerId", ledgerId)
+            .param("instrumentId", instrumentId)
+            .param("since", since == null ? null : Date.valueOf(since), Types.DATE)
             .query(this::mapRow)
             .list();
     }

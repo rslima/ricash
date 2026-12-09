@@ -6,11 +6,15 @@ import com.rslima.ricash.web.Pages;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
 
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
@@ -64,6 +68,32 @@ public class ExchangeRateController {
         return EntityModel.of(new ExchangeRateRefetchResource(
                 UuidCreator.getTimeOrderedEpoch().toString(),
                 result.pairs(), result.changed(), result.unchanged(), result.unavailable()));
+    }
+
+    /** Every directed pair with at least one stored rate, for the chart's pair picker. */
+    @GetMapping("/pairs")
+    public CollectionModel<EntityModel<CurrencyPairResource>> listPairs(JwtAuthenticationToken principal) {
+        return CollectionModel.of(exchangeRateService.listPairs().stream()
+                .map(CurrencyPairResource::of)
+                .map(EntityModel::of)
+                .toList());
+    }
+
+    /**
+     * One pair's rates in date order from {@code since} on (all of them when
+     * absent), for the exchange-rate chart. Not paginated: a single series,
+     * bounded by the requested range.
+     */
+    @GetMapping("/history")
+    public CollectionModel<EntityModel<ExchangeRateResource>> history(
+            JwtAuthenticationToken principal,
+            @RequestParam(name = "fromCurrency") String fromCurrency,
+            @RequestParam(name = "toCurrency") String toCurrency,
+            @RequestParam(name = "since", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate since) {
+        return CollectionModel.of(exchangeRateService.history(fromCurrency, toCurrency, since).stream()
+                .map(exchangeRateMapper::toResource)
+                .map(this::toEntityModel)
+                .toList());
     }
 
     @DeleteMapping("/{id}")

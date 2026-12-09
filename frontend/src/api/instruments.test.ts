@@ -7,6 +7,7 @@ import {
   updateInstrument,
   deleteInstrument,
   getInstrumentPrices,
+  getInstrumentPriceHistory,
   createInstrumentPrice,
   deleteInstrumentPrice,
   getPortfolio,
@@ -178,6 +179,31 @@ describe("getInstrumentPrices", () => {
       instrumentId: "instr-1",
     })
     expect(result.data).toHaveLength(1)
+  })
+})
+
+describe("getInstrumentPriceHistory", () => {
+  it("fetches one instrument's series", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: [mockPrice] })
+
+    const result = await getInstrumentPriceHistory("my-ledger", "instr-1", "2026-01-01")
+
+    expect(apiClient.get).toHaveBeenCalledWith("/ledgers/my-ledger/instrument-prices/history", {
+      instrumentId: "instr-1",
+      since: "2026-01-01",
+    })
+    expect(result.data).toHaveLength(1)
+  })
+
+  it("leaves since out for the whole history", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: [] })
+
+    await getInstrumentPriceHistory("my-ledger", "instr-1")
+
+    expect(apiClient.get).toHaveBeenCalledWith("/ledgers/my-ledger/instrument-prices/history", {
+      instrumentId: "instr-1",
+      since: undefined,
+    })
   })
 })
 

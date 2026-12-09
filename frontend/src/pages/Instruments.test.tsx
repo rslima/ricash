@@ -19,6 +19,7 @@ vi.mock("@/api/instruments", () => ({
   getAllInstruments: vi.fn(),
   getInstrument: vi.fn(),
   getInstrumentPrices: vi.fn(),
+  getInstrumentPriceHistory: vi.fn(),
   getPortfolio: vi.fn(),
   getAccountPortfolio: vi.fn(),
   createInstrument: vi.fn(),

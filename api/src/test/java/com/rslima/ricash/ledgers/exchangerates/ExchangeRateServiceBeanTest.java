@@ -53,6 +53,25 @@ class ExchangeRateServiceBeanTest {
                 FIXED_CLOCK);
     }
 
+    // --- chart tests ---
+
+    @Test
+    void listPairs_delegatesToRepository() {
+        var pairs = List.of(new CurrencyPair("GBP", "BRL"), new CurrencyPair("USD", "BRL"));
+        when(exchangeRateRepository.findDistinctPairs()).thenReturn(pairs);
+
+        assertThat(exchangeRateService.listPairs()).isEqualTo(pairs);
+    }
+
+    @Test
+    void history_uppercasesThePair() {
+        var since = LocalDate.of(2026, 1, 1);
+        var rate = new ExchangeRate("id", "USD", "BRL", new BigDecimal("5.70"), DATE, "EXTERNAL_API", Instant.now());
+        when(exchangeRateRepository.findHistory("USD", "BRL", since)).thenReturn(List.of(rate));
+
+        assertThat(exchangeRateService.history("usd", "brl", since)).containsExactly(rate);
+    }
+
     // --- getRate tests ---
 
     @Test

@@ -7,6 +7,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.PagedModel;
 import org.springframework.http.HttpStatus;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -63,6 +66,27 @@ public class InstrumentPriceController {
 
         return pagedModels.toPagedModel(priceResources,
                 p -> methodOn(InstrumentPriceController.class).listPrices(ledgerSlug, principal, p, pageable.getPageSize(), instrumentId));
+    }
+
+    /**
+     * One instrument's prices in date order from {@code since} on (all of them
+     * when absent), for the price chart. Not paginated: a single series,
+     * bounded by the requested range.
+     */
+    @GetMapping("/history")
+    public CollectionModel<EntityModel<InstrumentPriceResource>> priceHistory(
+            @PathVariable String ledgerSlug,
+            JwtAuthenticationToken principal,
+            @RequestParam(name = "instrumentId") String instrumentId,
+            @RequestParam(name = "since", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate since) {
+
+        final var userId = authenticatedUser.userId(principal);
+        final var prices = instrumentPriceService.history(userId, ledgerSlug, instrumentId, since);
+        // history() already rejected an instrument outside the caller's ledger.
+        final var instrument = instrumentService.find(userId, ledgerSlug, instrumentId).orElse(null);
+        return CollectionModel.of(prices.stream()
+                .map(price -> toEntityModel(price, instrument, ledgerSlug, principal))
+                .toList());
     }
 
     @PostMapping

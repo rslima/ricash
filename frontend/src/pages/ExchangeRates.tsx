@@ -38,6 +38,7 @@ import { toast } from "sonner"
 import { useErrorHandler } from "@/hooks/use-error-handler"
 import { useClampedPage, usePagination } from "@/hooks/use-pagination"
 import { TablePagination } from "@/components/TablePagination"
+import { ExchangeRateHistoryChart } from "@/components/charts/ExchangeRateHistoryChart"
 
 export function ExchangeRates() {
   const { t } = useTranslation()
@@ -374,6 +375,8 @@ export function ExchangeRates() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ExchangeRateHistoryChart />
 
       <Card>
         <CardHeader>

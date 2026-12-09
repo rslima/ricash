@@ -1,5 +1,6 @@
 import { apiClient } from "./client"
 import type {
+  CurrencyPairResource,
   ExchangeRateRefetchResource,
   ExchangeRateResource,
   JsonApiListResponse,
@@ -52,4 +53,23 @@ export async function fetchExchangeRate(input: FetchExchangeRateInput): Promise<
  */
 export async function refetchExchangeRates(): Promise<JsonApiResponse<ExchangeRateRefetchResource>> {
   return apiClient.post("/exchange-rates/refetch")
+}
+
+/** Every directed pair with at least one stored rate, whatever its source. */
+export async function getExchangeRatePairs(): Promise<JsonApiListResponse<CurrencyPairResource>> {
+  return apiClient.get("/exchange-rates/pairs")
+}
+
+export interface ExchangeRateHistoryParams {
+  fromCurrency: string
+  toCurrency: string
+  /** First date (YYYY-MM-DD) of the series; the whole history when absent. */
+  since?: string
+}
+
+/** One pair's rates in date order, oldest first. Not paginated. */
+export async function getExchangeRateHistory(
+  params: ExchangeRateHistoryParams
+): Promise<JsonApiListResponse<ExchangeRateResource>> {
+  return apiClient.get("/exchange-rates/history", { ...params })
 }

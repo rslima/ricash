@@ -103,6 +103,14 @@ export interface ExchangeRateAttributes {
 
 export type ExchangeRateResource = JsonApiResource<"exchange-rates", ExchangeRateAttributes>
 
+/** A directed currency pair with stored rates; the id is "FROM-TO". */
+export interface CurrencyPairAttributes {
+  fromCurrency: string
+  toCurrency: string
+}
+
+export type CurrencyPairResource = JsonApiResource<"currency-pairs", CurrencyPairAttributes>
+
 /** Outcome of POST /exchange-rates/refetch: counts of stored provider rates. */
 export interface ExchangeRateRefetchAttributes {
   pairs: number

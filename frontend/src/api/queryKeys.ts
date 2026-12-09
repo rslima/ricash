@@ -29,6 +29,9 @@ export const ledgerKeys = {
 export const exchangeRateKeys = {
   all: ["exchange-rates"] as const,
   list: (params?: PaginationParams) => ["exchange-rates", "list", params ?? {}] as const,
+  pairs: () => ["exchange-rates", "pairs"] as const,
+  history: (fromCurrency: string, toCurrency: string, since?: string) =>
+    ["exchange-rates", "history", fromCurrency, toCurrency, since ?? null] as const,
 }
 
 /**
@@ -67,6 +70,8 @@ export const instrumentKeys = {
   allList: (ledgerSlug: string) => ["instruments", ledgerSlug, "all"] as const,
   prices: (ledgerSlug: string, params?: PaginationParams & { instrumentId?: string }) =>
     ["instruments", ledgerSlug, "prices", params ?? {}] as const,
+  priceHistory: (ledgerSlug: string, instrumentId: string, since?: string) =>
+    ["instruments", ledgerSlug, "price-history", instrumentId, since ?? null] as const,
   portfolio: (ledgerSlug: string) => ["instruments", ledgerSlug, "portfolio"] as const,
   accountPortfolio: (ledgerSlug: string, accountId: string) =>
     ["instruments", ledgerSlug, "portfolio", "account", accountId] as const,

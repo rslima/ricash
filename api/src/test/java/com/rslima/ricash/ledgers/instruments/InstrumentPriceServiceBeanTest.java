@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -144,6 +145,25 @@ class InstrumentPriceServiceBeanTest {
 
         assertThatThrownBy(() -> priceService.listByInstrument(USER_ID, LEDGER_SLUG, INSTRUMENT_ID, PageRequest.of(0, 20)))
                 .isInstanceOf(InstrumentNotFoundException.class);
+    }
+
+    @Test
+    void history_checksOwnershipThenReadsTheLedgersSeries() {
+        givenInstrumentInLedger();
+        var price = new InstrumentPrice("id", INSTRUMENT_ID, new BigDecimal("25.50"), DATE, "MANUAL", Instant.now());
+        when(instrumentPriceRepository.findHistory(LEDGER_ID, INSTRUMENT_ID, DATE)).thenReturn(List.of(price));
+
+        assertThat(priceService.history(USER_ID, LEDGER_SLUG, INSTRUMENT_ID, DATE)).containsExactly(price);
+    }
+
+    @Test
+    void history_foreignInstrument_throwsNotFound() {
+        givenLedgerExists();
+        when(instrumentRepository.findById(LEDGER_ID, INSTRUMENT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> priceService.history(USER_ID, LEDGER_SLUG, INSTRUMENT_ID, null))
+                .isInstanceOf(InstrumentNotFoundException.class);
+        verify(instrumentPriceRepository, never()).findHistory(any(), any(), any());
     }
 
     @Test

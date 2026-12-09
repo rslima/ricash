@@ -4,6 +4,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.util.List;
+import java.time.LocalDate;
 
 /**
  * Repository for managing instrument prices.
@@ -37,6 +38,12 @@ public interface InstrumentPriceRepository {
      * @return the instrument's full price history
      */
     List<InstrumentPrice> findAllByInstrumentId(String ledgerId, String instrumentId);
+
+    /**
+     * One instrument's prices in date order from {@code since} on (all of them
+     * when null), scoped to the ledger; for the price chart.
+     */
+    List<InstrumentPrice> findHistory(String ledgerId, String instrumentId, LocalDate since);
 
     /**
      * Finds the latest prices for all instruments in a ledger.

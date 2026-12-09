@@ -53,6 +53,33 @@ class InstrumentPriceJdbcRepositoryTest {
     }
 
     @Test
+    void findHistory_returnsTheInstrumentsPricesInDateOrder() {
+        repository.save(new InstrumentPrice("p-15", "instr-a", new BigDecimal("103"), DATE.plusDays(6), "EODHD", Instant.now()));
+        repository.save(new InstrumentPrice("p-09", "instr-a", new BigDecimal("101"), DATE, "MANUAL", Instant.now()));
+        repository.save(new InstrumentPrice("p-12", "instr-a", new BigDecimal("102"), DATE.plusDays(3), "EODHD", Instant.now()));
+        new DbFixtures(jdbcClient).insertInstrument("instr-b", "ledger-1", "VWCE", "Vanguard All-World", "ETF", "EUR",
+                "IE00BK5BQT80", "ACTIVE");
+        repository.save(new InstrumentPrice("p-other", "instr-b", new BigDecimal("120"), DATE, "EODHD", Instant.now()));
+
+        assertThat(repository.findHistory("ledger-1", "instr-a", null))
+                .extracting(InstrumentPrice::id)
+                .containsExactly("p-09", "p-12", "p-15");
+        assertThat(repository.findHistory("ledger-1", "instr-a", DATE.plusDays(3)))
+                .extracting(InstrumentPrice::id)
+                .containsExactly("p-12", "p-15");
+    }
+
+    @Test
+    void findHistory_isScopedToTheLedger() {
+        repository.save(price("price-1", "102.20", "EODHD"));
+        var fixtures = new DbFixtures(jdbcClient);
+        fixtures.insertUser("user-2");
+        fixtures.insertLedger("ledger-2", "user-2", "Other", "USD");
+
+        assertThat(repository.findHistory("ledger-2", "instr-a", null)).isEmpty();
+    }
+
+    @Test
     void save_sameInstrumentAndDate_updatesInPlaceAndReturnsOriginalId() {
         var first = repository.save(price("price-1", "102.200000", "EODHD"));
         var second = repository.save(price("price-2", "103.300000", "EODHD"));

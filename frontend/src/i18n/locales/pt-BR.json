@@ -268,6 +268,22 @@
     "nextPage": "Próxima página",
     "lastPage": "Última página"
   },
+  "history": {
+    "rangeLabel": "Período",
+    "range": {
+      "1M": "1M",
+      "3M": "3M",
+      "6M": "6M",
+      "1Y": "1A",
+      "ALL": "Tudo"
+    },
+    "noData": "Sem dados neste período",
+    "loadFailed": "Não foi possível carregar o histórico",
+    "changeOverPeriod": "{{change}} de {{from}} a {{to}}",
+    "period": "De {{from}} a {{to}}",
+    "chartLabel_one": "{{series}}: {{count}} valor em {{to}}",
+    "chartLabel_other": "{{series}}: {{count}} valores de {{from}} a {{to}}"
+  },
   "exchangeRates": {
     "totalRates": "{{count}} taxa(s)",
     "title": "Taxas de Câmbio",
@@ -298,7 +314,12 @@
       "running": "Rebuscando...",
       "done": "Taxas do provedor rebuscadas: {{changed}} alteradas, {{unchanged}} inalteradas, {{unavailable}} indisponíveis"
     },
-    "confirmDelete": "Tem certeza que deseja excluir esta taxa de câmbio?"
+    "confirmDelete": "Tem certeza que deseja excluir esta taxa de câmbio?",
+    "chart": {
+      "title": "Histórico da taxa",
+      "description": "Como a taxa de um par de moedas variou ao longo do tempo",
+      "pair": "Par de moedas"
+    }
   },
   "settings": {
     "title": "Configurações",
@@ -375,7 +396,12 @@
     "price": "Preço",
     "effectiveDate": "Data Efetiva",
     "source": "Origem",
-    "createdAt": "Criado Em"
+    "createdAt": "Criado Em",
+    "chart": {
+      "title": "Histórico de preços",
+      "description": "Como o preço de um instrumento variou ao longo do tempo",
+      "instrument": "Instrumento"
+    }
   },
   "portfolio": {
     "title": "Portfólio",

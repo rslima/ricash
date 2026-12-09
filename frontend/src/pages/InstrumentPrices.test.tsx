@@ -7,6 +7,7 @@ import * as ledgersApi from "@/api/ledgers"
 import type { InstrumentResource, InstrumentPriceResource } from "@/api/types"
 import { renderWithProviders, mockUseAuth, mockAuthenticatedUser } from "@/test/test-utils"
 import { makeLedger } from "@/test/fixtures"
+import { monthsAgoISO } from "@/lib/dates"
 
 // Mock the auth context
 vi.mock("@/contexts/AuthContext", () => ({
@@ -19,6 +20,7 @@ vi.mock("@/api/instruments", () => ({
   getAllInstruments: vi.fn(),
   getInstrument: vi.fn(),
   getInstrumentPrices: vi.fn(),
+  getInstrumentPriceHistory: vi.fn(),
   getPortfolio: vi.fn(),
   getAccountPortfolio: vi.fn(),
   createInstrument: vi.fn(),
@@ -97,6 +99,24 @@ describe("InstrumentPrices", () => {
     beforeEach(() => {
       vi.mocked(useAuth).mockReturnValue(
         mockUseAuth({ isAuthenticated: true, user: mockAuthenticatedUser, accessToken: "test-token" })
+      )
+      vi.mocked(instrumentsApi.getInstrumentPriceHistory).mockResolvedValue({ data: [] })
+    })
+
+    it("charts the selected ledger's first instrument above the table", async () => {
+      vi.mocked(ledgersApi.getLedgers).mockResolvedValue({ data: [mockLedger] })
+      vi.mocked(instrumentsApi.getInstrumentPrices).mockResolvedValue({ data: [mockPrice] })
+      vi.mocked(instrumentsApi.getAllInstruments).mockResolvedValue([mockInstrument])
+      vi.mocked(instrumentsApi.getInstrumentPriceHistory).mockResolvedValue({ data: [mockPrice] })
+
+      renderInstrumentPrices()
+
+      expect(await screen.findByText("Price history")).toBeInTheDocument()
+      expect(await screen.findByRole("img", { name: "PETR4: 1 value on Jan 15, 2026" })).toBeInTheDocument()
+      expect(instrumentsApi.getInstrumentPriceHistory).toHaveBeenCalledWith(
+        "personal-finance",
+        "instrument-1",
+        monthsAgoISO(12)
       )
     })
 

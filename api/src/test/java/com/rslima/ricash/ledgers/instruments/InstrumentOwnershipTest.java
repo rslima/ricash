@@ -122,6 +122,18 @@ class InstrumentOwnershipTest {
     }
 
     @Test
+    void otherUser_cannotReadForeignPriceHistory() throws Exception {
+        mockMvc.perform(get("/v1/ledgers/b-main/instrument-prices/history")
+                        .param("instrumentId", "instr-a")
+                        .with(jwtFor(ATTACKER)).accept(JSON_API_VALUE))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/v1/ledgers/a-main/instrument-prices/history")
+                        .param("instrumentId", "instr-a")
+                        .with(jwtFor(ATTACKER)).accept(JSON_API_VALUE))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void otherUser_cannotListForeignInstrumentPrices() throws Exception {
         mockMvc.perform(get("/v1/ledgers/b-main/instrument-prices")
                         .param("instrumentId", "instr-a")

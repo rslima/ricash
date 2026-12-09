@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -238,6 +239,17 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
         final var saved = saveRate(fromCurrency, toCurrency, rate, effectiveDate, "MANUAL");
         log.info("Saved manual exchange rate {} -> {} = {} on {}", fromCurrency, toCurrency, rate, effectiveDate);
         return saved;
+    }
+
+    @Override
+    public List<CurrencyPair> listPairs() {
+        return exchangeRateRepository.findDistinctPairs();
+    }
+
+    @Override
+    public List<ExchangeRate> history(String fromCurrency, String toCurrency, LocalDate since) {
+        return exchangeRateRepository.findHistory(
+            fromCurrency.toUpperCase(Locale.ROOT), toCurrency.toUpperCase(Locale.ROOT), since);
     }
 
     @Override
