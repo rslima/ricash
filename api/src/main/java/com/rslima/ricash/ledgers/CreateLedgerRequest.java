@@ -13,6 +13,10 @@ public record CreateLedgerRequest(
 
         @NotBlank(message = "Currency is required")
         @CurrencyCode
-        String currency
+        String currency,
+
+        /** Optional slug of another of the user's ledgers whose accounts the new ledger starts with. */
+        @Size(max = 255, message = "Source ledger must be at most 255 characters")
+        String copyAccountsFrom
 ) {
 }

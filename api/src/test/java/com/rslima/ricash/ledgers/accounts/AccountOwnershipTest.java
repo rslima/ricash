@@ -96,6 +96,51 @@ class AccountOwnershipTest {
     }
 
     @Test
+    void otherUser_cannotCopyAccountsFromForeignLedger() throws Exception {
+        mockMvc.perform(post("/v1/ledgers/b-main/accounts/copy")
+                        .with(jwtFor(ATTACKER))
+                        .contentType("application/json")
+                        .accept(JSON_API_VALUE)
+                        .content("""
+                                {"sourceLedgerSlug":"a-main"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].detail", containsString("Source ledger not found")));
+
+        assertThat(accountCount("ledger-b")).isEqualTo(1);
+    }
+
+    @Test
+    void otherUser_cannotCopyAccountsIntoForeignLedger() throws Exception {
+        mockMvc.perform(post("/v1/ledgers/a-main/accounts/copy")
+                        .with(jwtFor(ATTACKER))
+                        .contentType("application/json")
+                        .accept(JSON_API_VALUE)
+                        .content("""
+                                {"sourceLedgerSlug":"b-main"}
+                                """))
+                .andExpect(status().isNotFound());
+
+        assertThat(accountCount("ledger-a")).isEqualTo(2);
+    }
+
+    @Test
+    void otherUser_cannotCreateLedgerFromForeignAccounts() throws Exception {
+        mockMvc.perform(post("/v1/ledgers")
+                        .with(jwtFor(ATTACKER))
+                        .contentType("application/json")
+                        .accept(JSON_API_VALUE)
+                        .content("""
+                                {"name":"Stolen","currency":"USD","copyAccountsFrom":"a-main"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].detail", containsString("Source ledger not found")));
+
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM ledgers WHERE user_id = :id")
+                .param("id", ATTACKER).query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
     void otherUser_cannotMoveOwnAccountUnderForeignParent() throws Exception {
         mockMvc.perform(put("/v1/ledgers/b-main/accounts/acc-b")
                         .with(jwtFor(ATTACKER))

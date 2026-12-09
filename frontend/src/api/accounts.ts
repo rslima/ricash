@@ -53,6 +53,18 @@ export async function deleteAccount(ledgerSlug: string, accountId: string): Prom
   return apiClient.delete(`/ledgers/${ledgerSlug}/accounts/${accountId}`)
 }
 
+/**
+ * Copies another ledger's account tree into this one (no transactions).
+ * Accounts already present by name under the same parent are kept; the
+ * response lists only the accounts created.
+ */
+export async function copyAccounts(
+  ledgerSlug: string,
+  sourceLedgerSlug: string
+): Promise<JsonApiListResponse<AccountResource>> {
+  return apiClient.post(`/ledgers/${ledgerSlug}/accounts/copy`, { sourceLedgerSlug })
+}
+
 export async function getBalanceSummary(ledgerSlug: string): Promise<BalanceSummary> {
   return apiClient.get(`/ledgers/${ledgerSlug}/accounts/balance-summary`)
 }

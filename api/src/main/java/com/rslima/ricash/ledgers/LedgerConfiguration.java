@@ -144,8 +144,8 @@ public class LedgerConfiguration {
 
     @Bean
     public LedgerService ledgerService(LedgerRepository ledgerRepository, SlugService slugService,
-                                       UserRepository userRepository, Clock clock) {
-        return new LedgerServiceBean(ledgerRepository, slugService, userRepository, clock);
+                                       UserRepository userRepository, AccountService accountService, Clock clock) {
+        return new LedgerServiceBean(ledgerRepository, slugService, userRepository, accountService, clock);
     }
 
     @Bean

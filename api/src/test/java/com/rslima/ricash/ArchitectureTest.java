@@ -59,7 +59,7 @@ class ArchitectureTest {
     static final ArchRule mutatingServiceMethodsAreTransactional = methods()
             .that().arePublic()
             .and().areDeclaredInClassesThat().haveSimpleNameEndingWith("ServiceBean")
-            .and().haveNameMatching("(create|update|delete|allocate|set|save|upsert).*")
+            .and().haveNameMatching("(create|update|delete|copy|allocate|set|save|upsert).*")
             .should().beAnnotatedWith(Transactional.class)
             .because("multi-statement writes plus the V12/V13 triggers make partial writes corrupting");
 

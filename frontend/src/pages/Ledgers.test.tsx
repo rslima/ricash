@@ -138,6 +138,48 @@ describe("Ledgers", () => {
       })
     })
 
+    it("creates a ledger that starts with another ledger's accounts", async () => {
+      const user = userEvent.setup()
+      vi.mocked(ledgersApi.getLedgers).mockResolvedValue({ data: [mockLedger] })
+      vi.mocked(ledgersApi.createLedger).mockResolvedValueOnce({ data: mockLedger })
+
+      renderLedgers()
+
+      await waitFor(() => {
+        expect(screen.getByText("Personal Finance")).toBeInTheDocument()
+      })
+      await user.click(screen.getByRole("button", { name: /new ledger/i }))
+      await user.type(screen.getByLabelText("Name"), "Next Year")
+      await user.click(screen.getByRole("combobox", { name: /copy accounts from/i }))
+      await user.click(screen.getByRole("option", { name: "Personal Finance" }))
+
+      expect(screen.getByText(/Transactions and balances are not copied/)).toBeInTheDocument()
+      await user.click(screen.getByRole("button", { name: /create ledger/i }))
+
+      await waitFor(() => {
+        expect(ledgersApi.createLedger).toHaveBeenCalledWith({
+          name: "Next Year",
+          description: undefined,
+          currency: "BRL",
+          copyAccountsFrom: "personal-finance",
+        })
+      })
+    })
+
+    it("offers no account copy when there is no other ledger", async () => {
+      const user = userEvent.setup()
+      vi.mocked(ledgersApi.getLedgers).mockResolvedValue({ data: [] })
+
+      renderLedgers()
+
+      await waitFor(() => {
+        expect(screen.getByText("No ledgers yet")).toBeInTheDocument()
+      })
+      await user.click(screen.getByRole("button", { name: /new ledger/i }))
+
+      expect(screen.queryByRole("combobox", { name: /copy accounts from/i })).not.toBeInTheDocument()
+    })
+
     it("displays multiple ledgers", async () => {
       const ledger2 = makeLedger({
         id: "ledger-2",

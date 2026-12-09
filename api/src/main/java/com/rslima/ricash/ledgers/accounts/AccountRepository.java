@@ -19,6 +19,9 @@ public interface AccountRepository {
      */
     List<AccountRef> findRefsByIds(String ledgerId, Collection<String> accountIds);
 
+    /** Every account of the ledger without balances, in creation order. */
+    List<AccountNode> listAccountNodes(String ledgerId);
+
     Account create(String ledgerId, Account account);
 
     Account update(String ledgerId, String accountId, String name, String description, AccountType type, String currency, String parentAccountId);

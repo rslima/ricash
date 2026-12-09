@@ -1,6 +1,7 @@
 package com.rslima.ricash.ledgers;
 
 import com.github.f4b6a3.uuid.UuidCreator;
+import com.rslima.ricash.ledgers.accounts.AccountService;
 import com.rslima.ricash.users.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +20,7 @@ public class LedgerServiceBean implements LedgerService {
     private final LedgerRepository ledgerRepository;
     private final SlugService slugService;
     private final UserRepository userRepository;
+    private final AccountService accountService;
     private final Clock clock;
 
     @Override
@@ -34,6 +36,11 @@ public class LedgerServiceBean implements LedgerService {
     @Override
     @Transactional
     public Ledger create(String userId, CreateLedgerRequest request) {
+        final var copyAccountsFrom = request.copyAccountsFrom();
+        if (copyAccountsFrom != null && ledgerRepository.findRefBySlug(userId, copyAccountsFrom).isEmpty()) {
+            throw new IllegalArgumentException("Source ledger not found: " + copyAccountsFrom);
+        }
+
         if (userRepository.findById(userId).isEmpty()) {
             userRepository.create(userId);
             log.info("Provisioned a new user");
@@ -54,7 +61,13 @@ public class LedgerServiceBean implements LedgerService {
         );
         final var created = ledgerRepository.create(ledger);
         log.info("Created ledger {} ({})", created.slug(), created.id());
-        return created;
+
+        if (copyAccountsFrom == null) {
+            return created;
+        }
+        accountService.copyAccounts(userId, created.slug(), copyAccountsFrom);
+        // Reloaded so the response carries the copied account forest.
+        return ledgerRepository.findBySlug(userId, created.slug()).orElseThrow();
     }
 
     @Override

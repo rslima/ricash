@@ -16,6 +16,7 @@ vi.mock("@/contexts/AuthContext", () => ({
 // Mock the APIs
 vi.mock("@/api/accounts", () => ({
   getAccounts: vi.fn(),
+  copyAccounts: vi.fn(),
   createAccount: vi.fn(),
   updateAccount: vi.fn(),
   deleteAccount: vi.fn(),
@@ -135,6 +136,38 @@ describe("Accounts", () => {
       })
 
       expect(screen.getByText("Create your first account to start tracking")).toBeInTheDocument()
+    })
+
+    it("offers copying accounts only when there is another ledger to copy from", async () => {
+      vi.mocked(ledgersApi.getLedgers).mockResolvedValue({ data: [mockLedger] })
+      vi.mocked(accountsApi.getAccounts).mockResolvedValue({ data: [] })
+
+      renderAccounts()
+
+      await waitFor(() => {
+        expect(screen.getByText("No accounts yet")).toBeInTheDocument()
+      })
+      expect(screen.queryByRole("button", { name: /copy from/i })).not.toBeInTheDocument()
+    })
+
+    it("opens the copy dialog for the selected ledger from the empty state", async () => {
+      const user = userEvent.setup()
+      const other = makeLedger({ id: "ledger-2", attributes: { slug: "business", name: "Business" } })
+      vi.mocked(ledgersApi.getLedgers).mockResolvedValue({ data: [mockLedger, other] })
+      vi.mocked(accountsApi.getAccounts).mockResolvedValue({ data: [] })
+
+      renderAccounts()
+
+      await waitFor(() => {
+        expect(screen.getByText("No accounts yet")).toBeInTheDocument()
+      })
+      // One in the page header, one in the empty state.
+      const copyButtons = screen.getAllByRole("button", { name: /copy from/i })
+      expect(copyButtons).toHaveLength(2)
+      await user.click(copyButtons[1]!)
+
+      expect(screen.getByRole("heading", { name: "Copy Accounts from Another Ledger" })).toBeInTheDocument()
+      expect(screen.getByText(/to Personal Finance\./)).toBeInTheDocument()
     })
 
     it("opens create dialog when clicking New Account button", async () => {

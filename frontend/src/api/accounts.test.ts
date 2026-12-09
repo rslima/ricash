@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest"
-import { getAccounts, getAccount, createAccount, updateAccount, deleteAccount } from "./accounts"
+import { getAccounts, getAccount, createAccount, updateAccount, deleteAccount, copyAccounts } from "./accounts"
 import { apiClient } from "./client"
 import type { JsonApiListResponse, JsonApiResponse, AccountResource } from "./types"
 import { makeAccount } from "@/test/fixtures"
@@ -176,5 +176,18 @@ describe("deleteAccount", () => {
     await deleteAccount("ledger-1", "account-1")
 
     expect(apiClient.delete).toHaveBeenCalledWith("/ledgers/ledger-1/accounts/account-1")
+  })
+})
+
+describe("copyAccounts", () => {
+  it("posts the source ledger to the target ledger's copy endpoint", async () => {
+    vi.mocked(apiClient.post).mockResolvedValueOnce({ data: [mockAccount] })
+
+    const result = await copyAccounts("next-year", "household")
+
+    expect(apiClient.post).toHaveBeenCalledWith("/ledgers/next-year/accounts/copy", {
+      sourceLedgerSlug: "household",
+    })
+    expect(result.data).toHaveLength(1)
   })
 })
