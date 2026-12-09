@@ -147,7 +147,7 @@ List endpoints paginate with `page[number]` and `page[size]` (default size 20). 
 
 - **Backend layering**: Controller → Service interface + `*ServiceBean` → Repository interface + `*JdbcRepository` using `JdbcClient` with SQL text blocks. Beans are wired manually in `LedgerConfiguration` and `UserConfiguration` rather than with stereotypes.
 - **Data integrity**: balances and monthly summaries are rollup tables maintained by database triggers, so every mutating service method runs in a transaction.
-- **Users**: a user record is just an id from the JWT `preferred_username` claim, created lazily on first ledger creation. There are no roles.
+- **Users**: a user record is just an id from the JWT `preferred_username` claim, created lazily on first ledger creation. Roles come from the identity provider's token; the only one checked is `admin`, which unlocks the stored-rate re-fetch.
 - **Scheduling**: two daily jobs, instrument prices at 06:30 and exchange rates at 18:00 (America/Sao_Paulo), each toggled by `ricash.instrument-prices.refresh-enabled` and `ricash.exchange-rates.refresh-enabled`. Both are off in tests.
 - **Frontend**: pages under `src/pages`, API clients under `src/api`, TanStack Query for server state, `react-oidc-context` for login, React Router 8, i18next for translations. `docs/frontend-walkthrough.md` is a guided tour of the code.
 - **Testing**: Mockito unit tests for services and mappers, `@SpringBootTest` with Testcontainers for integration tests, `@WebMvcTest` slices for controllers. Frontend pages have Vitest + Testing Library specs next to them.
@@ -157,6 +157,12 @@ List endpoints paginate with `page[number]` and `page[size]` (default size 20). 
 CI runs on pushes and pull requests to `develop` and `master`, scoped by path so backend and frontend changes trigger their own workflow. The backend workflow runs `./mvnw verify` and packages the jar. The frontend workflow lints, builds and runs Vitest.
 
 The deploy jobs build a Docker image, push it to the DigitalOcean container registry and trigger an App Platform deployment. The infrastructure itself is described in `infra/` with Terraform: copy `terraform.tfvars.example`, fill in the DigitalOcean, Auth0 and EODHD credentials, and apply. `auth0_admin_user_ids` lists the Auth0 users given the `admin` role.
+
+Platform alerts are part of that Terraform and go by email to `alert_emails`, which must be verified emails of DigitalOcean team members:
+
+- App Platform: a failed deploy, any API restart (a crash, an out-of-memory kill or a failed health check), memory above 90% or CPU above 85% for 10 minutes.
+- Uptime check on `/actuator/health` from three regions: down everywhere for 2 minutes, slower than 2 s for 10 minutes, or a certificate expiring within 14 days.
+- Managed database: CPU above 85%, memory above 90% or disk above 80%.
 
 Production configuration for the API comes from `application-prod.yml` and these environment variables:
 

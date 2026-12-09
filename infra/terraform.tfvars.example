@@ -6,5 +6,7 @@ auth0_client_secret = ""
 # Auth0 user ids (User Management > Users > user_id) given the admin role.
 auth0_admin_user_ids = []
 eodhd_api_token     = ""
+# Verified emails of DigitalOcean team members; platform alerts go here.
+alert_emails = []
 app_domain          = ""
 environment         = "production"

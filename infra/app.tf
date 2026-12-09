@@ -3,6 +3,13 @@ resource "digitalocean_app" "ricash" {
     name   = "ricash"
     region = var.do_region
 
+    alert {
+      rule = "DEPLOYMENT_FAILED"
+      destinations {
+        emails = var.alert_emails
+      }
+    }
+
     # Backend API service
     service {
       name               = "api"
@@ -22,6 +29,39 @@ resource "digitalocean_app" "ricash" {
         http_path             = "/actuator/health"
         initial_delay_seconds = 30
         period_seconds        = 15
+      }
+
+      # Any restart: deploys don't count, so this is a crash, an out-of-memory
+      # kill on the 512 MB instance, or a failed health check (it includes
+      # the database).
+      alert {
+        rule     = "RESTART_COUNT"
+        operator = "GREATER_THAN"
+        value    = 0
+        window   = "FIVE_MINUTES"
+        destinations {
+          emails = var.alert_emails
+        }
+      }
+      # The JVM reserves its heap up front, so memory sits high at rest;
+      # tune these after a week of baseline.
+      alert {
+        rule     = "MEM_UTILIZATION"
+        operator = "GREATER_THAN"
+        value    = 90
+        window   = "TEN_MINUTES"
+        destinations {
+          emails = var.alert_emails
+        }
+      }
+      alert {
+        rule     = "CPU_UTILIZATION"
+        operator = "GREATER_THAN"
+        value    = 85
+        window   = "TEN_MINUTES"
+        destinations {
+          emails = var.alert_emails
+        }
       }
 
       env {
