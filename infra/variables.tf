@@ -33,6 +33,12 @@ variable "auth0_api_audience" {
   default     = "https://api.ricash.app"
 }
 
+variable "auth0_admin_user_ids" {
+  description = "Auth0 user ids (e.g. google-oauth2|1234567890) given the admin role, which unlocks the admin-only API endpoints"
+  type        = list(string)
+  default     = []
+}
+
 variable "eodhd_api_token" {
   description = "EODHD API token: the API fetches instrument prices and exchange rates with it"
   type        = string

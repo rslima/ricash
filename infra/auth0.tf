@@ -71,6 +71,22 @@ resource "auth0_action" "add_claims" {
   deploy = true
 }
 
+# The API reads roles from the claim the action above sets
+# (ricash.security.jwt.roles-claim in application-prod.yml). "admin" unlocks the
+# admin-only endpoints: POST /v1/exchange-rates/refetch. A role change reaches
+# the API with the user's next access token; signing in again forces one.
+resource "auth0_role" "admin" {
+  name        = "admin"
+  description = "Ricash administrators: may run the admin-only API endpoints"
+}
+
+resource "auth0_user_role" "admin" {
+  for_each = toset(var.auth0_admin_user_ids)
+
+  user_id = each.value
+  role_id = auth0_role.admin.id
+}
+
 resource "auth0_trigger_actions" "post_login" {
   trigger = "post-login"
 

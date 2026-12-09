@@ -10,6 +10,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -17,8 +19,10 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
+import static com.rslima.ricash.testsupport.WebTestConfiguration.adminJwtFor;
 import static com.rslima.ricash.testsupport.WebTestConfiguration.jwtFor;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.hamcrest.Matchers.hasSize;
@@ -46,6 +50,18 @@ class ExchangeRateControllerTest {
 
     @MockitoBean
     private ExchangeRateService exchangeRateService;
+
+    @Autowired
+    private JwtDecoder jwtDecoder;
+
+    private static Jwt bearerJwt(String token, List<String> realmRoles) {
+        return Jwt.withTokenValue(token)
+                .header("alg", "none")
+                .subject(USER)
+                .claim("preferred_username", USER)
+                .claim("realm_access", Map.of("roles", realmRoles))
+                .build();
+    }
 
     private ExchangeRate testRate() {
         return new ExchangeRate("rate-1", "USD", "BRL", new BigDecimal("5.750000"),
@@ -82,11 +98,11 @@ class ExchangeRateControllerTest {
     }
 
     @Test
-    void refetchStoredRates_reportsTheCounts() throws Exception {
+    void refetchStoredRates_admin_reportsTheCounts() throws Exception {
         when(exchangeRateService.refetchStoredRates()).thenReturn(new StoredRatesRefetch(2, 5, 3, 1));
 
         mockMvc.perform(post("/v1/exchange-rates/refetch")
-                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                        .with(adminJwtFor(USER)).accept(JSON_API_VALUE))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.type", is("exchange-rate-refetches")))
                 .andExpect(jsonPath("$.data.id").isNotEmpty())
@@ -94,6 +110,36 @@ class ExchangeRateControllerTest {
                 .andExpect(jsonPath("$.data.attributes.changed", is(5)))
                 .andExpect(jsonPath("$.data.attributes.unchanged", is(3)))
                 .andExpect(jsonPath("$.data.attributes.unavailable", is(1)));
+    }
+
+    @Test
+    void refetchStoredRates_withoutTheAdminRole_isForbidden() throws Exception {
+        mockMvc.perform(post("/v1/exchange-rates/refetch")
+                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(exchangeRateService);
+    }
+
+    /**
+     * Through a real bearer header, so the token's roles claim goes through
+     * SecurityConfiguration's own converter and the configured claim path.
+     */
+    @Test
+    void refetchStoredRates_bearerToken_onlyTheAdminRolePasses() throws Exception {
+        when(exchangeRateService.refetchStoredRates()).thenReturn(new StoredRatesRefetch(0, 0, 0, 0));
+        when(jwtDecoder.decode("admin-token")).thenReturn(bearerJwt("admin-token", List.of("admin")));
+        when(jwtDecoder.decode("user-token")).thenReturn(bearerJwt("user-token", List.of("offline_access")));
+
+        mockMvc.perform(post("/v1/exchange-rates/refetch").accept(JSON_API_VALUE)
+                        .header("Authorization", "Bearer user-token"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(exchangeRateService);
+
+        mockMvc.perform(post("/v1/exchange-rates/refetch").accept(JSON_API_VALUE)
+                        .header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isOk());
+        verify(exchangeRateService).refetchStoredRates();
     }
 
     @Test

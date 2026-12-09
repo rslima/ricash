@@ -53,6 +53,9 @@ ricash:
     jwt:
       principal-claim-name: preferred_username
       audience: ""
+      # Keycloak's realm roles; give your dev user the realm role "admin" for
+      # the admin-only endpoints.
+      roles-claim: [realm_access, roles]
     cors:
       allowed-origins: http://localhost:5173,http://localhost:3000
   instrument-prices:

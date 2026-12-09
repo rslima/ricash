@@ -9,15 +9,28 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.HexFormat;
 
-/** Resolves the application user id from the authenticated JWT. */
+/** Resolves the application user id, and whether they are an admin, from the authenticated JWT. */
 @Component
 public class AuthenticatedUser {
+
+    /**
+     * The identity provider role that unlocks the admin-only endpoints
+     * ({@code SecurityConfiguration} grants it as {@code ROLE_admin}).
+     */
+    public static final String ADMIN_ROLE = "admin";
+
+    private static final String ADMIN_AUTHORITY = "ROLE_" + ADMIN_ROLE;
 
     /** Hex digits of the user id's SHA-256 kept in {@link #logId}. */
     private static final int LOG_ID_LENGTH = 8;
 
     public String userId(JwtAuthenticationToken principal) {
         return principal.getName();
+    }
+
+    public boolean isAdmin(JwtAuthenticationToken principal) {
+        return principal.getAuthorities().stream()
+                .anyMatch(authority -> ADMIN_AUTHORITY.equals(authority.getAuthority()));
     }
 
     /**

@@ -20,6 +20,15 @@ export function createLedgerScopedKeys<R extends string, P = PaginationParams>(r
   }
 }
 
+/**
+ * The signed-in user (GET /me). Every sign-out drops the whole cache (the
+ * redirect leaves the page; session recovery calls queryClient.clear()), so
+ * the next user never sees this entry.
+ */
+export const currentUserKeys = {
+  all: ["me"] as const,
+}
+
 /** Ledgers belong to the user, so their keys are not ledger-scoped. */
 export const ledgerKeys = {
   all: ["ledgers"] as const,

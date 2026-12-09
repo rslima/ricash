@@ -3,6 +3,7 @@ import { screen, waitFor, within, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { ExchangeRates } from "./ExchangeRates"
 import * as exchangeRatesApi from "@/api/exchangeRates"
+import * as currentUserApi from "@/api/currentUser"
 import type { ExchangeRateResource } from "@/api/types"
 import { renderWithProviders, mockUseAuth, mockAuthenticatedUser } from "@/test/test-utils"
 
@@ -20,6 +21,10 @@ vi.mock("@/api/exchangeRates", () => ({
   deleteExchangeRate: vi.fn(),
   fetchExchangeRate: vi.fn(),
   refetchExchangeRates: vi.fn(),
+}))
+
+vi.mock("@/api/currentUser", () => ({
+  getCurrentUser: vi.fn(),
 }))
 
 vi.mock("sonner", () => ({
@@ -59,6 +64,11 @@ const mockRate = makeExchangeRate()
 
 const renderExchangeRates = () => renderWithProviders(<ExchangeRates />)
 
+const signedInAs = (admin: boolean) =>
+  vi.mocked(currentUserApi.getCurrentUser).mockResolvedValue({
+    data: { type: "users", id: "test-user", attributes: { admin } },
+  })
+
 describe("ExchangeRates", () => {
   describe("when not authenticated", () => {
     beforeEach(() => {
@@ -81,6 +91,7 @@ describe("ExchangeRates", () => {
       // No pair has rates: the chart stays hidden unless a test says otherwise.
       vi.mocked(exchangeRatesApi.getExchangeRatePairs).mockResolvedValue({ data: [] })
       vi.mocked(exchangeRatesApi.getExchangeRateHistory).mockResolvedValue({ data: [] })
+      signedInAs(false)
     })
 
     it("shows the rate chart above the table once a pair has rates", async () => {
@@ -334,8 +345,30 @@ describe("ExchangeRates", () => {
       expect(await screen.findByText("USD")).toBeInTheDocument()
     })
 
+    it("hides the re-fetch from users without the admin role", async () => {
+      vi.mocked(exchangeRatesApi.getExchangeRates).mockResolvedValue({ data: [] })
+
+      renderExchangeRates()
+
+      await waitFor(() => expect(currentUserApi.getCurrentUser).toHaveBeenCalled())
+      expect(await screen.findByRole("button", { name: /new rate/i })).toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: /re-fetch provider rates/i })).not.toBeInTheDocument()
+    })
+
+    it("hides the re-fetch when the user cannot be loaded", async () => {
+      vi.mocked(exchangeRatesApi.getExchangeRates).mockResolvedValue({ data: [] })
+      vi.mocked(currentUserApi.getCurrentUser).mockRejectedValue(new TypeError("Failed to fetch"))
+
+      renderExchangeRates()
+
+      await waitFor(() => expect(currentUserApi.getCurrentUser).toHaveBeenCalled())
+      expect(await screen.findByRole("button", { name: /new rate/i })).toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: /re-fetch provider rates/i })).not.toBeInTheDocument()
+    })
+
     it("re-fetches the stored provider rates after confirmation", async () => {
       const user = userEvent.setup()
+      signedInAs(true)
       vi.mocked(exchangeRatesApi.getExchangeRates).mockResolvedValue({ data: [] })
       vi.mocked(exchangeRatesApi.refetchExchangeRates).mockResolvedValueOnce({
         data: {
@@ -347,7 +380,7 @@ describe("ExchangeRates", () => {
 
       renderExchangeRates()
 
-      await user.click(screen.getByRole("button", { name: /re-fetch provider rates/i }))
+      await user.click(await screen.findByRole("button", { name: /re-fetch provider rates/i }))
       const dialog = screen.getByRole("dialog")
       expect(within(dialog).getByText(/Rates you entered manually are never touched/)).toBeInTheDocument()
       expect(exchangeRatesApi.refetchExchangeRates).not.toHaveBeenCalled()
@@ -365,12 +398,13 @@ describe("ExchangeRates", () => {
 
     it("keeps the re-fetch dialog open and reports a failure", async () => {
       const user = userEvent.setup()
+      signedInAs(true)
       vi.mocked(exchangeRatesApi.getExchangeRates).mockResolvedValue({ data: [] })
       vi.mocked(exchangeRatesApi.refetchExchangeRates).mockRejectedValueOnce(new TypeError("Failed to fetch"))
 
       renderExchangeRates()
 
-      await user.click(screen.getByRole("button", { name: /re-fetch provider rates/i }))
+      await user.click(await screen.findByRole("button", { name: /re-fetch provider rates/i }))
       await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Re-fetch" }))
 
       await waitFor(() => expect(toast.error).toHaveBeenCalled())
