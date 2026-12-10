@@ -12,4 +12,9 @@ public class UserConfiguration {
     public UserRepository userRepository(JdbcClient client, SqlFiles sqlFiles) {
         return new UserJdbcRepository(client, sqlFiles);
     }
+
+    @Bean
+    public LegacyUserLinker legacyUserLinker(UserRepository userRepository) {
+        return new LegacyUserLinker(userRepository);
+    }
 }

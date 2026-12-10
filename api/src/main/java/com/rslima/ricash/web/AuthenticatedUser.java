@@ -24,6 +24,7 @@ public class AuthenticatedUser {
     /** Hex digits of the user id's SHA-256 kept in {@link #logId}. */
     private static final int LOG_ID_LENGTH = 8;
 
+    /** The token's subject ({@code sub}, the converter's principal claim). */
     public String userId(JwtAuthenticationToken principal) {
         return principal.getName();
     }
@@ -34,9 +35,8 @@ public class AuthenticatedUser {
     }
 
     /**
-     * A short, stable pseudonym for the user, for log lines. The user id is the
-     * {@code preferred_username} claim, which the Auth0 action fills with the
-     * email address when there is no username, so it never goes into a log.
+     * A short, stable pseudonym for the user, for log lines. The user id
+     * itself (the identity provider's subject) never goes into a log.
      */
     public String logId(JwtAuthenticationToken principal) {
         try {
