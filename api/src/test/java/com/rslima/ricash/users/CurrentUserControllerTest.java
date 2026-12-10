@@ -10,13 +10,17 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static com.rslima.ricash.testsupport.WebTestConfiguration.adminJwtFor;
 import static com.rslima.ricash.testsupport.WebTestConfiguration.jwtFor;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.hamcrest.Matchers.is;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -31,6 +35,27 @@ class CurrentUserControllerTest {
 
     @Autowired
     private JwtDecoder jwtDecoder;
+
+    @MockitoBean
+    private UserService userService;
+
+    @Test
+    void deleteMe_deletesTheCallersAccount() throws Exception {
+        mockMvc.perform(delete("/v1/me").with(jwtFor("auth0|someone")))
+                .andExpect(status().isNoContent());
+
+        verify(userService).deleteUser("auth0|someone");
+    }
+
+    @Test
+    void deleteMe_identityProviderFailure_isAServerError() throws Exception {
+        doThrow(new IdentityProviderException("Identity provider DELETE failed: status 503"))
+                .when(userService).deleteUser("auth0|someone");
+
+        mockMvc.perform(delete("/v1/me").with(jwtFor("auth0|someone")).accept(JSON_API_VALUE))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.errors[0].detail", is("An unexpected error occurred")));
+    }
 
     /**
      * Through a real bearer header, so the token goes through

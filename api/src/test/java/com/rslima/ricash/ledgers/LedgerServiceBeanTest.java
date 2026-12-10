@@ -63,7 +63,35 @@ class LedgerServiceBeanTest {
     @BeforeEach
     void setUp() {
         ledgerService = new LedgerServiceBean(ledgerRepository, slugService, userRepository, accountService,
-                envelopeService, instrumentService, CLOCK);
+                envelopeService, instrumentService, new LedgerAccess(ledgerRepository), CLOCK);
+    }
+
+    @Test
+    void delete_deletesTheOwnedLedger() {
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG))
+                .thenReturn(Optional.of(new LedgerRef(LEDGER_ID, LEDGER_SLUG, "BRL")));
+
+        ledgerService.delete(USER_ID, LEDGER_SLUG);
+
+        verify(ledgerRepository).deleteAll(List.of(LEDGER_ID));
+    }
+
+    @Test
+    void delete_unknownOrForeignSlug_isNotFound_andDeletesNothing() {
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> ledgerService.delete(USER_ID, LEDGER_SLUG))
+                .isInstanceOf(LedgerNotFoundException.class);
+        verify(ledgerRepository, never()).deleteAll(any());
+    }
+
+    @Test
+    void deleteAllOwnedBy_deletesEveryLedgerOfTheUser_inOneCall() {
+        when(ledgerRepository.findIdsByUser(USER_ID)).thenReturn(List.of("ledger-1", "ledger-2"));
+
+        assertThat(ledgerService.deleteAllOwnedBy(USER_ID)).isEqualTo(2);
+
+        verify(ledgerRepository).deleteAll(List.of("ledger-1", "ledger-2"));
     }
 
     @Test

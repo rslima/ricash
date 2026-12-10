@@ -8,6 +8,8 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -39,6 +41,76 @@ public class DbFixtures {
         jdbcClient.sql("DELETE FROM accounts").update();
         jdbcClient.sql("DELETE FROM ledgers").update();
         jdbcClient.sql("DELETE FROM users").update();
+    }
+
+    /**
+     * A ledger with a row in every table that hangs off a ledger: nested
+     * accounts, an envelope tree with an allocation and an account mapping, an
+     * instrument with a price, and transactions with a converted entry, an
+     * envelope entry and an instrument entry (the triggers fill the summary
+     * tables). Every id starts with {@code ledgerId}.
+     */
+    public void insertLedgerWithEverything(String ledgerId, String userId, String name) {
+        final var p = ledgerId + "-";
+        insertLedger(ledgerId, userId, name, "BRL");
+        insertAccount(p + "assets", ledgerId, null, "Assets", "BRL", "ASSET");
+        insertAccount(p + "checking", ledgerId, p + "assets", "Checking", "BRL", "ASSET");
+        insertAccount(p + "dollars", ledgerId, p + "assets", "Dollars", "USD", "ASSET");
+        insertAccount(p + "food", ledgerId, null, "Food", "BRL", "EXPENSE");
+        insertEnvelope(p + "living", ledgerId, "Living", "BRL");
+        insertEnvelope(p + "groceries", ledgerId, "Groceries", "BRL");
+        jdbcClient.sql("UPDATE envelopes SET parent_envelope_id = :parent WHERE id = :id")
+                .param("parent", p + "living")
+                .param("id", p + "groceries")
+                .update();
+        insertEnvelopeAllocation(p + "groceries", 2026, 7, "500.00");
+        insertEnvelopeAccountMapping(p + "groceries", p + "food");
+        insertInstrument(p + "vale", ledgerId, "VALE3", "Vale ON", "STOCK", "BRL");
+        insertInstrumentPrice(p + "vale-price", p + "vale", "60.00", LocalDate.of(2026, 7, 1));
+
+        insertTransaction(p + "groceries-tx", ledgerId, "Groceries", LocalDate.of(2026, 7, 14));
+        insertEntry(p + "groceries-tx", p + "food", "100.00", "DEBIT", "BRL", null, null, p + "groceries");
+        insertEntry(p + "groceries-tx", p + "checking", "100.00", "CREDIT", "BRL");
+        insertTransaction(p + "exchange-tx", ledgerId, "Exchange", LocalDate.of(2026, 7, 15));
+        insertEntry(p + "exchange-tx", p + "checking", "20.00", "DEBIT", "USD", "110.00", "BRL");
+        insertEntry(p + "exchange-tx", p + "dollars", "20.00", "CREDIT", "USD");
+        insertTransaction(p + "buy-tx", ledgerId, "Buy", LocalDate.of(2026, 7, 16));
+        insertInstrumentEntry(p + "buy-tx", p + "assets", "600.00", "DEBIT", "BRL", p + "vale", "10");
+        insertEntry(p + "buy-tx", p + "checking", "600.00", "CREDIT", "BRL");
+    }
+
+    /** Rows per table that belong to the ledger, for every table that hangs off a ledger. */
+    public Map<String, Long> countRowsOfLedger(String ledgerId) {
+        final var counts = new LinkedHashMap<String, Long>();
+        final Map<String, String> queries = new LinkedHashMap<>();
+        queries.put("accounts", "SELECT COUNT(*) FROM accounts WHERE ledger_id = :ledgerId");
+        queries.put("transactions", "SELECT COUNT(*) FROM transactions WHERE ledger_id = :ledgerId");
+        queries.put("transaction_entries", """
+                SELECT COUNT(*) FROM transaction_entries te JOIN transactions t ON t.id = te.transaction_id
+                WHERE t.ledger_id = :ledgerId""");
+        queries.put("envelopes", "SELECT COUNT(*) FROM envelopes WHERE ledger_id = :ledgerId");
+        queries.put("envelope_allocations", """
+                SELECT COUNT(*) FROM envelope_allocations ea JOIN envelopes e ON e.id = ea.envelope_id
+                WHERE e.ledger_id = :ledgerId""");
+        queries.put("envelope_account_mappings", """
+                SELECT COUNT(*) FROM envelope_account_mappings m JOIN envelopes e ON e.id = m.envelope_id
+                WHERE e.ledger_id = :ledgerId""");
+        queries.put("envelope_monthly_summary", """
+                SELECT COUNT(*) FROM envelope_monthly_summary s JOIN envelopes e ON e.id = s.envelope_id
+                WHERE e.ledger_id = :ledgerId""");
+        queries.put("instruments", "SELECT COUNT(*) FROM instruments WHERE ledger_id = :ledgerId");
+        queries.put("instrument_prices", """
+                SELECT COUNT(*) FROM instrument_prices ip JOIN instruments i ON i.id = ip.instrument_id
+                WHERE i.ledger_id = :ledgerId""");
+        queries.put("account_balance_summary", """
+                SELECT COUNT(*) FROM account_balance_summary s JOIN accounts a ON a.id = s.account_id
+                WHERE a.ledger_id = :ledgerId""");
+        queries.put("monthly_account_summary", """
+                SELECT COUNT(*) FROM monthly_account_summary s JOIN accounts a ON a.id = s.account_id
+                WHERE a.ledger_id = :ledgerId""");
+        queries.forEach((table, sql) -> counts.put(table,
+                jdbcClient.sql(sql).param("ledgerId", ledgerId).query(Long.class).single()));
+        return counts;
     }
 
     public void insertUser(String id) {

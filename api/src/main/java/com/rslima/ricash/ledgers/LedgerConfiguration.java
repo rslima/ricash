@@ -159,9 +159,9 @@ public class LedgerConfiguration {
     public LedgerService ledgerService(LedgerRepository ledgerRepository, SlugService slugService,
                                        UserRepository userRepository, AccountService accountService,
                                        EnvelopeService envelopeService, InstrumentService instrumentService,
-                                       Clock clock) {
+                                       LedgerAccess ledgerAccess, Clock clock) {
         return new LedgerServiceBean(ledgerRepository, slugService, userRepository, accountService,
-                envelopeService, instrumentService, clock);
+                envelopeService, instrumentService, ledgerAccess, clock);
     }
 
     @Bean

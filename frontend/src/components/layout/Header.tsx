@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next"
+import { useNavigate } from "react-router"
 import { useAuth } from "@/contexts/AuthContext"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -17,6 +18,7 @@ export function Header() {
   const { t } = useTranslation()
   const { user, logout, isAuthenticated, startLogin, loginError } = useAuth()
   const { resolvedTheme, setTheme } = useTheme()
+  const navigate = useNavigate()
 
   const getInitials = (name: string) => {
     return name
@@ -65,7 +67,7 @@ export function Header() {
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem>
+              <DropdownMenuItem onClick={() => navigate("/settings")}>
                 <User className="mr-2 h-4 w-4" />
                 <span>{t("settings.profile")}</span>
               </DropdownMenuItem>

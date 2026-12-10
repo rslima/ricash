@@ -10,6 +10,7 @@ import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.PagedModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -78,6 +79,12 @@ public class LedgerController {
 
         Ledger updatedLedger = ledgerService.update(authenticatedUser.userId(principal), slug, request);
         return toEntityModel(updatedLedger, principal);
+    }
+
+    @DeleteMapping("/{slug}")
+    public ResponseEntity<Void> deleteLedger(@PathVariable String slug, JwtAuthenticationToken principal) {
+        ledgerService.delete(authenticatedUser.userId(principal), slug);
+        return ResponseEntity.noContent().build();
     }
 
     private EntityModel<LedgerResource> toEntityModel(Ledger ledger, JwtAuthenticationToken principal) {

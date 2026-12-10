@@ -30,7 +30,9 @@
     "none": "Nenhum",
     "expand": "Expandir",
     "collapse": "Recolher",
-    "clear": "Limpar"
+    "clear": "Limpar",
+    "typeToConfirm": "Digite {{phrase}} para confirmar",
+    "deleting": "Excluindo..."
   },
   "app": {
     "tagline": "Gerenciador de Finanças Pessoais"
@@ -134,11 +136,11 @@
     "noLedgers": "Nenhum livro ainda",
     "noLedgersDescription": "Crie seu primeiro livro para começar a acompanhar suas finanças",
     "deleteLedger": "Excluir Livro",
-    "confirmDelete": "Tem certeza que deseja excluir este livro?",
     "creating": "Criando...",
     "saving": "Salvando...",
     "viewAccounts": "Ver Contas",
-    "viewTransactions": "Ver Transações"
+    "viewTransactions": "Ver Transações",
+    "deleteDescription": "Isto exclui {{name}} para sempre, com todas as suas contas, transações, envelopes e orçamentos, instrumentos e preços. Não pode ser desfeito. Para guardar uma cópia, exporte as transações antes."
   },
   "copyFromLedger": {
     "button": "Copiar de Outro Livro",
@@ -339,7 +341,11 @@
     "themeDark": "Escuro",
     "themeSystem": "Sistema",
     "notSignedIn": "Não conectado",
-    "signInToView": "Faça login para ver suas configurações"
+    "signInToView": "Faça login para ver suas configurações",
+    "deleteAccount": "Excluir conta",
+    "deleteAccountDescription": "Exclui esta conta para sempre: todos os livros com tudo o que há neles, suas cotações manuais e o login que você está usando agora. Entrar de outra forma (por exemplo, com o Google em vez de e-mail e senha) é outra conta, que não é afetada. Não pode ser desfeito.",
+    "deleteAccountConfirmDescription": "Todos os livros, suas cotações manuais e este login serão excluídos, e você sairá da sua conta. Não pode ser desfeito.",
+    "deleteAccountPhrase": "EXCLUIR"
   },
   "instruments": {
     "title": "Instrumentos",

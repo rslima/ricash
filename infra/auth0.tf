@@ -92,6 +92,29 @@ resource "auth0_user_role" "admin" {
   role_id = auth0_role.admin.id
 }
 
+# The API's own Management API client, for one thing: deleting a user's Auth0
+# identity when they delete their Ricash account (DELETE /v1/me). Granted only
+# delete:users; the API fetches a client-credentials token per deletion
+# (AUTH0_MANAGEMENT_CLIENT_ID/SECRET in app.tf, required by
+# application-prod.yml: the API does not start without them).
+resource "auth0_client" "ricash_api_management" {
+  name        = "ricash-api-management"
+  description = "The Ricash API: deletes a user's identity when they delete their account"
+  app_type    = "non_interactive"
+  grant_types = ["client_credentials"]
+}
+
+resource "auth0_client_credentials" "ricash_api_management" {
+  client_id             = auth0_client.ricash_api_management.id
+  authentication_method = "client_secret_post"
+}
+
+resource "auth0_client_grant" "ricash_api_management" {
+  client_id = auth0_client.ricash_api_management.id
+  audience  = "https://${var.auth0_domain}/api/v2/"
+  scopes    = ["delete:users"]
+}
+
 resource "auth0_trigger_actions" "post_login" {
   trigger = "post-login"
 

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ledgerKeys } from "./queryKeys"
+import { accountKeys, envelopeKeys, instrumentKeys, ledgerKeys, transactionKeys } from "./queryKeys"
 import {
   getLedgers,
   createLedger,
@@ -45,6 +45,12 @@ export function useDeleteLedger() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (slug: string) => deleteLedger(slug),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ledgerKeys.all }),
+    onSuccess: (_, slug) => {
+      // Everything cached for the ledger is gone with it: drop it rather than refetch into 404s.
+      for (const keys of [accountKeys, envelopeKeys, instrumentKeys, transactionKeys]) {
+        queryClient.removeQueries({ queryKey: keys.ledger(slug) })
+      }
+      return queryClient.invalidateQueries({ queryKey: ledgerKeys.all })
+    },
   })
 }

@@ -24,6 +24,12 @@ ricash:
       roles-claim: ["https://ricash.app/roles"]
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS}
+  # Deletes a user's Auth0 identity with their account (infra/auth0.tf,
+  # ricash_api_management). No defaults: the API refuses to start without them.
+  identity-provider:
+    management-base-url: ${AUTH0_ISSUER_URI}
+    management-client-id: ${AUTH0_MANAGEMENT_CLIENT_ID}
+    management-client-secret: ${AUTH0_MANAGEMENT_CLIENT_SECRET}
 
 management:
   opentelemetry:

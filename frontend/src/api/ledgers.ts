@@ -33,6 +33,7 @@ export async function updateLedger(slug: string, data: UpdateLedgerData): Promis
   return apiClient.put(`/ledgers/${slug}`, data)
 }
 
-export async function deleteLedger(id: string): Promise<void> {
-  return apiClient.delete(`/ledgers/${id}`)
+/** Deletes the ledger and everything in it. */
+export async function deleteLedger(slug: string): Promise<void> {
+  return apiClient.delete(`/ledgers/${slug}`)
 }

@@ -26,7 +26,10 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -105,6 +108,23 @@ class LedgerControllerTest {
                 .andExpect(jsonPath("$.data.type", is("ledgers")))
                 .andExpect(jsonPath("$.data.attributes.name", is("Test Ledger")))
                 .andExpect(jsonPath("$.data.attributes.currency", is("USD")));
+    }
+
+    @Test
+    void deleteLedger_returns204() throws Exception {
+        mockMvc.perform(delete("/v1/ledgers/{slug}", LEDGER_SLUG).with(jwtFor(USER_ID)))
+                .andExpect(status().isNoContent());
+
+        verify(ledgerService).delete(USER_ID, LEDGER_SLUG);
+    }
+
+    @Test
+    void deleteLedger_notFound_returns404() throws Exception {
+        doThrow(new LedgerNotFoundException(LEDGER_SLUG)).when(ledgerService).delete(USER_ID, LEDGER_SLUG);
+
+        mockMvc.perform(delete("/v1/ledgers/{slug}", LEDGER_SLUG).with(jwtFor(USER_ID)).accept(JSON_API_VALUE))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors[0].status", is("404")));
     }
 
     @Test
