@@ -14,7 +14,7 @@ Ricash is a personal finance management application with a Spring Boot backend A
 - **Security**: OAuth2 Resource Server with JWT authentication (Keycloak in dev, Auth0 in prod)
 - **API Format**: JSON:API standard using spring-hateoas-jsonapi
 - **Build Tool**: Maven with Maven Wrapper (./mvnw)
-- **Runtime**: virtual threads (`spring.threads.virtual.enabled`) for request handling and `@Scheduled` tasks; prod logs one ECS JSON object per line (`application-prod.yml`). The JVM cannot see App Platform's memory limit, so `infra/app.tf` sets `JAVA_TOOL_OPTIONS` to `-XX:MaxRAM=512m -XX:MaxRAMPercentage=50` (a 256 MB heap on `basic-xxs`); change `MaxRAM` with the instance size
+- **Runtime**: virtual threads (`spring.threads.virtual.enabled`) for request handling and `@Scheduled` tasks; prod logs one ECS JSON object per line (`application-prod.yml`). App Platform hides the instance's memory limit, so the production image's buildpack memory calculator would size the heap for a 64 TiB container; `infra/app.tf` sets `JAVA_TOOL_OPTIONS=-Xmx256m` (half of `basic-xxs`), the one heap setting the calculator does not override. Change it with the instance size
 
 ### Frontend (frontend/)
 - **Framework**: React 19 with TypeScript 5.9, TanStack Query for server state

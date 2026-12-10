@@ -73,15 +73,17 @@ resource "digitalocean_app" "ricash" {
         }
       }
 
-      # The JVM cannot see App Platform's memory limit (it sized its heap as if
-      # it had about 64 TiB), so tell it the instance's RAM: half for the heap,
-      # the rest for metaspace, code cache, thread stacks and GC. Without it
-      # the platform kills the container before the JVM collects harder, and
-      # the Grafana heap alert measures against a meaningless maximum. Change
-      # MaxRAM with instance_size_slug.
+      # App Platform hides the instance's memory limit, so the buildpack
+      # image's memory calculator assumes a 64 TiB container and appends a
+      # matching -Xmx, which overrides any MaxRAM/MaxRAMPercentage. An explicit
+      # -Xmx is the one setting it leaves alone (and a Dockerfile image honors
+      # too): half of the 512 MB instance, the rest for metaspace, code cache,
+      # thread stacks and GC. Without it the platform kills the container
+      # before the JVM collects harder, and the Grafana heap alert measures
+      # against a meaningless maximum. Change it with instance_size_slug.
       env {
         key   = "JAVA_TOOL_OPTIONS"
-        value = "-XX:MaxRAM=512m -XX:MaxRAMPercentage=50"
+        value = "-Xmx256m"
       }
       env {
         key   = "SPRING_PROFILES_ACTIVE"
