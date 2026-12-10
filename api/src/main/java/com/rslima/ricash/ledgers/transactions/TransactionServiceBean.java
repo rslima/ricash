@@ -205,7 +205,7 @@ public class TransactionServiceBean implements TransactionService {
                     requestEntry.quantity(),
                     null,  // instrumentSymbol will be populated by the repository on fetch
                     requestEntry.envelopeId(),
-                    envelopeAmount(userId, requestEntry.type(), originalAmount, convertedAmount,
+                    envelopeAmount(userId, originalAmount, convertedAmount,
                             envelopeCurrencies.get(requestEntry.envelopeId()), transactionDate)
             ));
         }
@@ -214,16 +214,16 @@ public class TransactionServiceBean implements TransactionService {
     }
 
     /**
-     * What a spending entry counts toward its envelope, in the envelope's
-     * currency, when neither of its own amounts is in that currency: its
-     * original amount converted at the transaction date, like the account
-     * conversion. Null otherwise; the summary trigger then takes the amount
-     * that is in the envelope's currency (V18).
+     * What an entry counts toward its envelope, in the envelope's currency,
+     * when neither of its own amounts is in that currency: its original amount
+     * converted at the transaction date, like the account conversion. Null
+     * otherwise; the summary trigger then takes the amount that is in the
+     * envelope's currency (V18). Debits and credits alike (V19).
      */
-    private BigDecimal envelopeAmount(String userId, TransactionEntryType type, MonetaryAmount originalAmount,
+    private BigDecimal envelopeAmount(String userId, MonetaryAmount originalAmount,
                                       MonetaryAmount convertedAmount, String envelopeCurrency,
                                       LocalDate transactionDate) {
-        if (envelopeCurrency == null || type != TransactionEntryType.DEBIT
+        if (envelopeCurrency == null
                 || originalAmount.currency().equals(envelopeCurrency)
                 || (convertedAmount != null && convertedAmount.currency().equals(envelopeCurrency))) {
             return null;

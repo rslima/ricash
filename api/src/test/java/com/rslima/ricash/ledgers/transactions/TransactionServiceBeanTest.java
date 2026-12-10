@@ -407,8 +407,8 @@ class TransactionServiceBeanTest {
     }
 
     @Test
-    void create_creditTaggedWithAnEnvelope_isNotConverted() {
-        // Only DEBIT entries count as envelope spending.
+    void create_creditTaggedWithAnEnvelope_isConvertedToo() {
+        // A refund counts toward its envelope as well (V19), so it needs the envelope amount.
         var card = createTestAccount("card", "Card", "USD");
         var request = new CreateTransactionRequest(DATE, "Refund", List.of(
                 new TransactionEntryRequest("card", new BigDecimal("20"), "USD", null, null,
@@ -419,14 +419,16 @@ class TransactionServiceBeanTest {
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
         when(accountRepository.findRefsByIds(eq(LEDGER_ID), any())).thenReturn(List.of(ref(card)));
         when(envelopeRepository.findCurrenciesByIds(LEDGER_ID, Set.of("env-brl"))).thenReturn(Map.of("env-brl", "BRL"));
+        when(exchangeRateService.convert(USER_ID, new MonetaryAmount(new BigDecimal("20"), "USD"), "BRL", DATE))
+                .thenReturn(Optional.of(new MonetaryAmount(new BigDecimal("100.00"), "BRL")));
         when(transactionRepository.findById(eq(LEDGER_ID), any())).thenReturn(Optional.of(createTestTransaction()));
         var created = ArgumentCaptor.forClass(Transaction.class);
 
         transactionService.create(USER_ID, LEDGER_SLUG, request);
 
         verify(transactionRepository).create(eq(LEDGER_ID), created.capture());
-        assertThat(created.getValue().creditEntries().getFirst().envelopeAmount()).isNull();
-        verifyNoInteractions(exchangeRateService);
+        assertThat(created.getValue().creditEntries().getFirst().envelopeAmount()).isEqualByComparingTo("100.00");
+        assertThat(created.getValue().debitEntries().getFirst().envelopeAmount()).isNull();
     }
 
     /** Creates the transaction and returns the debit entry handed to the repository. */

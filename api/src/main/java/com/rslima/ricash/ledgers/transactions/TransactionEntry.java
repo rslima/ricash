@@ -21,7 +21,8 @@ import java.math.BigDecimal;
  * @param envelopeId optional envelope ID for budget tracking
  * @param envelopeAmount the entry's amount in its envelope's currency, set only
  *                       when neither {@code amount} nor {@code convertedAmount}
- *                       is in that currency (V18); written, never read back
+ *                       is in that currency (V18, credits too since V19);
+ *                       written, never read back
  */
 public record TransactionEntry(
     String accountId,

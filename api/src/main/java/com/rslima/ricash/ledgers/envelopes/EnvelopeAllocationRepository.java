@@ -10,7 +10,9 @@ public interface EnvelopeAllocationRepository {
 
     /**
      * One envelope-month of budget activity: the allocated amount and the
-     * spent total, both in the envelope's currency (V18).
+     * spent total, both in the envelope's currency (V18). "Spent" nets the
+     * tagged entries by envelope type (V19): debits minus credits for an
+     * EXPENSE envelope, credits minus debits (received) for an INCOME one.
      */
     record MonthlyActivity(String envelopeId, int periodYear, int periodMonth,
                            BigDecimal allocated, BigDecimal spent) {

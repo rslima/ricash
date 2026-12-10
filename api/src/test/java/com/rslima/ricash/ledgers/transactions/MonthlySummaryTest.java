@@ -22,9 +22,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Verifies the trigger-maintained monthly_account_summary and
  * envelope_monthly_summary tables (V13): expense/income breakdowns roll up the
- * account subtree currency-aware, envelope spend counts in the envelope's
- * currency (V18), and
- * both stay fresh when a transaction's month changes or entries are deleted.
+ * account subtree currency-aware, envelope activity counts in the envelope's
+ * currency (V18), tagged credits count by envelope type (V19), and both stay
+ * fresh when a transaction's month changes or entries are deleted.
  */
 @SpringBootTest
 @Import(TestRicashApplication.class)
@@ -86,6 +86,24 @@ class MonthlySummaryTest {
         fixtures.insertTransaction("t5", "ledger-1", "Taxi", LocalDate.of(2026, 3, 6));
         fixtures.insertEntry("t5", "trips", "100.00", "DEBIT", "BRL", "20.00", "USD", "travel");
         fixtures.insertEntry("t5", "checking", "100.00", "CREDIT", "BRL", "20.00", "USD", null);
+
+        // April: tagged credits count by envelope type (V19).
+        fixtures.insertEnvelope("pay", "ledger-1", "Pay", "USD", "INCOME");
+        // T6: groceries 80, T7: 30 of it refunded (a CREDIT to groceries, tagged)
+        fixtures.insertTransaction("t6", "ledger-1", "Groceries", LocalDate.of(2026, 4, 3));
+        fixtures.insertEntry("t6", "groceries", "80.00", "DEBIT", "USD", null, null, "food");
+        fixtures.insertEntry("t6", "checking", "80.00", "CREDIT", "USD", null, null, null);
+        fixtures.insertTransaction("t7", "ledger-1", "Refund", LocalDate.of(2026, 4, 8));
+        fixtures.insertEntry("t7", "checking", "30.00", "DEBIT", "USD", null, null, null);
+        fixtures.insertEntry("t7", "groceries", "30.00", "CREDIT", "USD", null, null, "food");
+        // T8: salary credited to the income account, tagged with the income envelope;
+        // T9: 2 USD of it taken back (a DEBIT to income, tagged)
+        fixtures.insertTransaction("t8", "ledger-1", "Salary", LocalDate.of(2026, 4, 5));
+        fixtures.insertEntry("t8", "checking", "1000.00", "DEBIT", "USD", null, null, null);
+        fixtures.insertEntry("t8", "income", "1000.00", "CREDIT", "USD", null, null, "pay");
+        fixtures.insertTransaction("t9", "ledger-1", "Fee", LocalDate.of(2026, 4, 6));
+        fixtures.insertEntry("t9", "income", "2.00", "DEBIT", "USD", null, null, "pay");
+        fixtures.insertEntry("t9", "checking", "2.00", "CREDIT", "USD", null, null, null);
     }
 
     @Test
@@ -124,6 +142,33 @@ class MonthlySummaryTest {
         jdbcClient.sql("DELETE FROM transaction_entries WHERE transaction_id = 't4'").update();
 
         assertThat(spentFor("travel", 2026, 3)).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void refund_lowersAnExpenseEnvelopesSpending() {
+        // 80 spent - 30 refunded
+        assertThat(spentFor("food", 2026, 4)).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void incomeEnvelope_receivesCreditsMinusDebits() {
+        // 1000 credited - 2 taken back
+        assertThat(spentFor("pay", 2026, 4)).isEqualByComparingTo("998.00");
+    }
+
+    @Test
+    void deletingARefund_restoresTheSpending() {
+        jdbcClient.sql("DELETE FROM transaction_entries WHERE transaction_id = 't7'").update();
+
+        assertThat(spentFor("food", 2026, 4)).isEqualByComparingTo("80.00");
+    }
+
+    @Test
+    void changingAnEnvelopesType_flipsTheNetWithoutTouchingTheTotals() {
+        jdbcClient.sql("UPDATE envelopes SET type = 'INCOME' WHERE id = 'food'").update();
+
+        // As income: 30 credited - 80 debited
+        assertThat(spentFor("food", 2026, 4)).isEqualByComparingTo("-50.00");
     }
 
     @Test
@@ -199,22 +244,24 @@ class MonthlySummaryTest {
         assertThat(accountMismatches).isZero();
 
         var envelopeMismatches = jdbcClient.sql("""
-                        WITH spending AS (
+                        WITH tagged AS (
                             SELECT te.envelope_id,
                                    EXTRACT(YEAR FROM t.date)::int AS period_year,
                                    EXTRACT(MONTH FROM t.date)::int AS period_month,
                                    e.currency,
+                                   te.type,
                                    CASE WHEN te.currency = e.currency THEN te.amount
                                         WHEN te.to_currency = e.currency THEN te.to_amount
-                                        ELSE te.envelope_amount END AS spent
+                                        ELSE te.envelope_amount END AS value
                             FROM transaction_entries te
                             JOIN transactions t ON t.id = te.transaction_id
                             JOIN envelopes e ON e.id = te.envelope_id
-                            WHERE te.type = 'DEBIT'
                         ), expected AS (
-                            SELECT envelope_id, period_year, period_month, currency, SUM(spent) AS spent_total
-                            FROM spending
-                            WHERE spent IS NOT NULL
+                            SELECT envelope_id, period_year, period_month, currency,
+                                   SUM(CASE WHEN type = 'DEBIT'  THEN value ELSE 0 END) AS spent_total,
+                                   SUM(CASE WHEN type = 'CREDIT' THEN value ELSE 0 END) AS credit_total
+                            FROM tagged
+                            WHERE value IS NOT NULL
                             GROUP BY envelope_id, period_year, period_month, currency
                         )
                         SELECT COUNT(*) FROM expected e
@@ -222,6 +269,7 @@ class MonthlySummaryTest {
                           ON s.envelope_id = e.envelope_id AND s.period_year = e.period_year
                          AND s.period_month = e.period_month AND s.currency = e.currency
                         WHERE COALESCE(e.spent_total, 0) <> COALESCE(s.spent_total, 0)
+                           OR COALESCE(e.credit_total, 0) <> COALESCE(s.credit_total, 0)
                         """)
                 .query(Long.class)
                 .single();
