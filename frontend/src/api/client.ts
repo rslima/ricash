@@ -40,7 +40,8 @@ class ApiClient {
   }
 
   private async request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-    const { params, ...fetchOptions } = options
+    const { params, keepalive, ...fetchOptions } = options
+    const url = this.buildUrl(endpoint, params)
 
     const headers: HeadersInit = {
       "Content-Type": "application/vnd.api+json",
@@ -52,8 +53,12 @@ class ApiClient {
       (headers as Record<string, string>)["Authorization"] = `Bearer ${this.accessToken}`
     }
 
-    const response = await fetch(this.buildUrl(endpoint, params), {
+    const response = await fetch(url, {
       ...fetchOptions,
+      // Browsers have refused keepalive on a request that needs a CORS
+      // preflight, as these headers do cross-origin (the native apps), so it
+      // is only asked for same-origin (the web app).
+      ...(keepalive && new URL(url).origin === window.location.origin ? { keepalive } : {}),
       headers,
     })
 
@@ -97,10 +102,16 @@ class ApiClient {
     return { blob: await response.blob(), filename }
   }
 
-  async post<T>(endpoint: string, data?: unknown): Promise<T> {
+  /**
+   * `keepalive` lets the request finish after the page unloads (a reload or
+   * navigation would otherwise cut its body off mid-upload). It applies only
+   * when the API is same-origin; elsewhere the request is sent without it.
+   */
+  async post<T>(endpoint: string, data?: unknown, { keepalive = false } = {}): Promise<T> {
     return this.request<T>(endpoint, {
       method: "POST",
       body: data ? JSON.stringify(data) : undefined,
+      keepalive,
     })
   }
 

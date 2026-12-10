@@ -39,7 +39,7 @@ describe("reportClientError", () => {
       route: "/ledgers/home/transactions",
       release: __APP_RELEASE__,
       platform: "web",
-    })
+    }, { keepalive: true })
   })
 
   it("sends nothing without a signed-in user", () => {

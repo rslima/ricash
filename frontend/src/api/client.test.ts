@@ -37,6 +37,7 @@ describe("ApiClient", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
     vi.resetModules()
   })
 
@@ -259,6 +260,28 @@ describe("ApiClient", () => {
         body: JSON.stringify({ name: "Test" }),
       })
     )
+  })
+
+  it("keeps a same-origin POST alive when asked", async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 204 })
+
+    const { apiClient } = await import("./client")
+    await apiClient.post("/test", { name: "Test" }, { keepalive: true })
+    await apiClient.post("/test", { name: "Test" })
+
+    expect(mockFetch.mock.calls[0]?.[1]).toMatchObject({ keepalive: true })
+    expect(mockFetch.mock.calls[1]?.[1]).not.toHaveProperty("keepalive")
+  })
+
+  it("sends a cross-origin POST without keepalive, which would need a preflight", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "https://api.example.com/v1")
+    mockFetch.mockResolvedValue({ ok: true, status: 204 })
+
+    const { apiClient } = await import("./client")
+    await apiClient.post("/test", { name: "Test" }, { keepalive: true })
+
+    expect(mockFetch).toHaveBeenCalledWith("https://api.example.com/v1/test", expect.any(Object))
+    expect(mockFetch.mock.calls[0]?.[1]).not.toHaveProperty("keepalive")
   })
 
   it("makes PATCH request with body", async () => {

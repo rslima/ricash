@@ -50,15 +50,22 @@ export function reportClientError(kind: ClientErrorKind, error: unknown): void {
       ? truncate(withoutQueries(error.stack), MAX_STACK)
       : undefined
 
+    // keepalive: an error often comes as the page goes away (the service
+    // worker reloads it onto a new deploy), and the browser would otherwise
+    // abort the upload, leaving the backend a truncated body it rejects.
     apiClient
-      .post("/client-errors", {
-        kind,
-        message,
-        stack,
-        route: truncate(window.location.pathname || "/", MAX_ROUTE),
-        release: __APP_RELEASE__,
-        platform: getPlatform(),
-      })
+      .post(
+        "/client-errors",
+        {
+          kind,
+          message,
+          stack,
+          route: truncate(window.location.pathname || "/", MAX_ROUTE),
+          release: __APP_RELEASE__,
+          platform: getPlatform(),
+        },
+        { keepalive: true },
+      )
       .catch(() => {
         // A failed report is dropped: reporting it would only fail again.
       })
