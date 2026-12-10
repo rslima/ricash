@@ -20,11 +20,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Currency;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 @Slf4j
@@ -35,9 +38,15 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
     private final ExternalExchangeRateService externalExchangeRateService;
     private final Clock clock;
     private final ProviderItemCounter providerItems;
+    private final ProviderLookupBudget lookupBudget;
 
     private static final int RATE_SCALE = 6;
     private static final int AMOUNT_SCALE = 2;
+
+    /** The codes the provider is asked about on a user's behalf; anything else costs quota for nothing. */
+    private static final Set<String> ISO_4217_CODES = Currency.getAvailableCurrencies().stream()
+        .map(Currency::getCurrencyCode)
+        .collect(Collectors.toUnmodifiableSet());
 
     @Override
     public Optional<BigDecimal> getRate(String userId, String fromCurrency, String toCurrency, LocalDate date) {
@@ -61,8 +70,28 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
             return Optional.of(calculatedRate);
         }
 
-        // No rate in database - try external APIs
-        log.info("No rate in database for {} to {} on {}, fetching from external API", fromCurrency, toCurrency, date);
+        // No rate in database - ask the provider, whose daily quota every user
+        // and the sweeps share: only for real currency codes, within the budget.
+        if (!ISO_4217_CODES.contains(fromCurrency.toUpperCase(Locale.ROOT))
+                || !ISO_4217_CODES.contains(toCurrency.toUpperCase(Locale.ROOT))) {
+            log.info("No rate in database for {} to {} on {}, and no provider lookup: not both ISO 4217 codes",
+                fromCurrency, toCurrency, date);
+            return Optional.empty();
+        }
+        switch (lookupBudget.tryAcquire(userId)) {
+            case USER_LIMIT -> {
+                log.info("No rate in database for {} to {} on {}, and no provider lookup: the user's daily limit is reached",
+                    fromCurrency, toCurrency, date);
+                return Optional.empty();
+            }
+            case TOTAL_LIMIT -> {
+                log.warn("No rate in database for {} to {} on {}, and no provider lookup: the daily limit for all users is reached",
+                    fromCurrency, toCurrency, date);
+                return Optional.empty();
+            }
+            case GRANTED -> log.info("No rate in database for {} to {} on {}, fetching from external API",
+                fromCurrency, toCurrency, date);
+        }
         Optional<BigDecimal> externalRate = externalExchangeRateService.fetchRate(fromCurrency, toCurrency, date);
 
         if (externalRate.isPresent()) {

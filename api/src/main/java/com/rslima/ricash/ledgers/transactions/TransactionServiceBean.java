@@ -27,6 +27,14 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 public class TransactionServiceBean implements TransactionService {
+
+    /**
+     * Where a user gets a rate the conversion could not find: none stored, and
+     * the provider not asked (an unknown currency code, the daily lookup limit)
+     * or without one.
+     */
+    private static final String NO_RATE_HINT = " (add one on the Exchange Rates page)";
+
     private final TransactionRepository transactionRepository;
     private final LedgerAccess ledgerAccess;
     private final AccountRepository accountRepository;
@@ -190,6 +198,7 @@ public class TransactionServiceBean implements TransactionService {
                             .orElseThrow(() -> new IllegalArgumentException(
                                     "Cannot convert " + requestEntry.currency() + " to " + account.currency() +
                                             " for account " + account.name() + " - no exchange rate available for date " + transactionDate
+                                            + NO_RATE_HINT
                             ));
                     log.debug("Auto-converted {} -> {}", originalAmount.currency(), convertedAmount.currency());
                 }
@@ -232,7 +241,8 @@ public class TransactionServiceBean implements TransactionService {
                 .map(MonetaryAmount::amount)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Cannot convert " + originalAmount.currency() + " to the envelope's currency "
-                                + envelopeCurrency + " - no exchange rate available for date " + transactionDate));
+                                + envelopeCurrency + " - no exchange rate available for date " + transactionDate
+                                + NO_RATE_HINT));
     }
 
     /**

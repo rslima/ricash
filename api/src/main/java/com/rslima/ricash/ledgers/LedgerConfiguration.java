@@ -17,6 +17,7 @@ import com.rslima.ricash.ledgers.exchangerates.ExchangeRateRepository;
 import com.rslima.ricash.ledgers.exchangerates.ExchangeRateService;
 import com.rslima.ricash.ledgers.exchangerates.ExchangeRateServiceBean;
 import com.rslima.ricash.ledgers.exchangerates.ExternalExchangeRateService;
+import com.rslima.ricash.ledgers.exchangerates.ProviderLookupBudget;
 import com.rslima.ricash.ledgers.instruments.InstrumentJdbcRepository;
 import com.rslima.ricash.ledgers.instruments.InstrumentPriceJdbcRepository;
 import com.rslima.ricash.ledgers.instruments.InstrumentPriceRepository;
@@ -227,13 +228,21 @@ public class LedgerConfiguration {
             ExchangeRateRepository exchangeRateRepository,
             UserRepository userRepository,
             ExternalExchangeRateService externalExchangeRateService,
-            ProviderItemCounter providerItemCounter
+            ProviderItemCounter providerItemCounter,
+            ProviderLookupBudget providerLookupBudget
     ) {
         // The rate sweep stamps rows with "today" in the zone its cron fires
         // in (see ExchangeRateRefreshScheduler) so rates land on the right
         // calendar date whatever the server timezone is.
         return new ExchangeRateServiceBean(exchangeRateRepository, userRepository, externalExchangeRateService,
-                Clock.system(ZoneId.of("America/Sao_Paulo")), providerItemCounter);
+                Clock.system(ZoneId.of("America/Sao_Paulo")), providerItemCounter, providerLookupBudget);
+    }
+
+    @Bean
+    public ProviderLookupBudget providerLookupBudget(ExchangeRateProviderProperties properties) {
+        // Days in the exchange rates' own zone, like the rest of that domain.
+        return new ProviderLookupBudget(Clock.system(ZoneId.of("America/Sao_Paulo")),
+                properties.userLookupsPerDay(), properties.lookupsPerDay());
     }
 
     @Bean

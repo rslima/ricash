@@ -402,7 +402,7 @@ class TransactionServiceBeanTest {
 
         assertThatThrownBy(() -> transactionService.create(USER_ID, LEDGER_SLUG, request))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Cannot convert USD to the envelope's currency BRL - no exchange rate available for date 2026-01-15");
+                .hasMessage("Cannot convert USD to the envelope's currency BRL - no exchange rate available for date 2026-01-15 (add one on the Exchange Rates page)");
         verify(transactionRepository, never()).create(any(), any());
     }
 

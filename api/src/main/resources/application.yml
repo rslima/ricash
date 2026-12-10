@@ -134,6 +134,11 @@ ricash:
     api-token: ${EODHD_API_TOKEN:}
   exchange-rates:
     api-token: ${EODHD_API_TOKEN:}
+    # Provider lookups users' conversions may trigger per day (a conversion
+    # with no stored rate calls EODHD), per user and across all users. Every
+    # lookup spends the daily quota the sweeps share; see ProviderLookupBudget.
+    user-lookups-per-day: 25
+    lookups-per-day: 1000
   # The Auth0 Management API client that deletes a user's sign-in when they
   # delete their account. Blank here (Keycloak): the identity is kept.
   identity-provider:
