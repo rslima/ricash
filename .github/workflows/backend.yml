@@ -58,11 +58,10 @@ jobs:
       - name: Log in to DOCR
         run: doctl registry login --expiry-seconds 300
 
+      # Pushing :latest is the deploy: the app spec's deploy_on_push
+      # (infra/app.tf) starts one, and a failed deploy emails alert_emails.
       - name: Tag and push image
         run: |
           docker tag registry.digitalocean.com/ricash/ricash-api:${{ github.sha }} registry.digitalocean.com/ricash/ricash-api:latest
           docker push registry.digitalocean.com/ricash/ricash-api:${{ github.sha }}
           docker push registry.digitalocean.com/ricash/ricash-api:latest
-
-      - name: Trigger App Platform deployment
-        run: doctl apps create-deployment ${{ secrets.DO_APP_ID }} --wait

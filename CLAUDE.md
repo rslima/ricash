@@ -80,7 +80,8 @@ cd api
 
 # Build the production image: Paketo buildpacks, tagged rslima/ricash (pom.xml imageName).
 # Production runs it retagged registry.digitalocean.com/ricash/ricash-api:latest; pushing
-# that tag triggers the App Platform deploy
+# that tag triggers the App Platform deploy. CI's deploy job does this for every push to
+# develop that changes api/**, so code merged there ships
 ./mvnw spring-boot:build-image
 
 # Alternative image from the multi-stage Dockerfile (not what production runs)
@@ -167,7 +168,7 @@ Services start automatically with `spring-boot:run` via spring-boot-docker-compo
 - Exchange rates are global rows with no owner: any authenticated user can delete any rate (fixing needs a schema change)
 - Exchange-rate sweep enrollment is permanent: once a pair has an EXTERNAL_API row it is refreshed daily forever (opt-out = delete its EXTERNAL_API rows). Each directed pair costs one EODHD call per day (two when only the inverse ticker has data) — no batching per base currency, and inverse duplicates (USD→BRL and BRL→USD) each count. The calls share the token's daily quota with the instrument-price refresh (EODHD's free plan allows 20 a day and only the past year of forex history); batching would need an ExternalExchangeRateService API change
 - EODHD dates forex bars by UTC day and the current day's bar keeps moving until the day ends; the sweep stores it at 18:00 BRT (21:00 UTC) and only the manual stored-rate re-fetch settles it afterwards
-- Production deploys are deliberately manual. The CI `deploy` jobs are gated on `refs/heads/main`, a branch that does not exist, so they never run. Do not "fix" the gate
+- Deploys: the API ships from CI (`backend.yml`'s deploy job, gated on pushes to `develop` touching `api/**`): it pushes the image as `:<sha>` and `:latest`, and App Platform's `deploy_on_push` deploys `:latest`. The frontend static site is built by App Platform from `develop` on every push; `frontend.yml`'s own deploy job is gated on `refs/heads/main`, a branch that does not exist, so it never runs (it would also need a `DO_APP_ID` secret the repository lacks). Change either gate only when asked
 - Transaction-list pagination links render unset optional filters as a URI template (`...{&description,year,month}`, `meta.isTemplated: true`), pinned by `PaginationLinksGoldenTest`. Expanding them (`Link.expand()` in `PagedModels`) would be a deliberate contract change
 - Users are keyed by the `preferred_username` claim, which OIDC says is mutable and not guaranteed unique; `sub` is the stable identifier. The Auth0 action's verified-email check closes the sign-up-as-someone-else hole, but a changed email still orphans the old user's ledgers. Switching means migrating `users.id` and the `ledgers.user_id` references
 - The frontend account form does not uppercase the currency it sends (the transaction, exchange-rate and instrument forms do), so a lowercase code there gets a 400 from `@CurrencyCode`
