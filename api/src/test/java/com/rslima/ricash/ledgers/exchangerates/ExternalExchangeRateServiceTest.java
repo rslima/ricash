@@ -44,7 +44,7 @@ class ExternalExchangeRateServiceTest {
     private ExternalExchangeRateService serviceWithToken(String token) {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        return new ExternalExchangeRateService(builder.build(), new ExchangeRateProviderProperties(null, token));
+        return new ExternalExchangeRateService(builder.build(), new ExchangeRateProviderProperties(null, token, null, null));
     }
 
     private static String bars(String... bars) {

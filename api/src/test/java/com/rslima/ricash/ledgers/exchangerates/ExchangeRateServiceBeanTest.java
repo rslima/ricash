@@ -59,10 +59,15 @@ class ExchangeRateServiceBeanTest {
     private static final Clock FIXED_CLOCK =
             Clock.fixed(Instant.parse("2026-09-16T12:00:00Z"), ZoneOffset.UTC);
 
+    /** Provider lookups a user's conversions may trigger per day, and all users' together, in these tests. */
+    private static final int USER_LOOKUPS_PER_DAY = 2;
+    private static final int LOOKUPS_PER_DAY = 3;
+
     @BeforeEach
     void setUp() {
         exchangeRateService = new ExchangeRateServiceBean(exchangeRateRepository, userRepository, externalExchangeRateService,
-                FIXED_CLOCK, new ProviderItemCounter(meterRegistry));
+                FIXED_CLOCK, new ProviderItemCounter(meterRegistry),
+                new ProviderLookupBudget(FIXED_CLOCK, USER_LOOKUPS_PER_DAY, LOOKUPS_PER_DAY));
     }
 
     /** What the sweep counted under {@code ricash.provider.items} for one job and result. */
@@ -166,6 +171,83 @@ class ExchangeRateServiceBeanTest {
         var result = exchangeRateService.getRate(USER, "USD", "BRL", DATE);
 
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    void getRate_notAnIsoCurrencyCode_neverAsksTheProvider() {
+        when(exchangeRateRepository.findRate(eq(USER), any(), any(), eq(DATE))).thenReturn(Optional.empty());
+
+        assertThat(exchangeRateService.getRate(USER, "QQQ", "BRL", DATE)).isEmpty();
+        assertThat(exchangeRateService.getRate(USER, "BRL", "QQQ", DATE)).isEmpty();
+
+        verifyNoInteractions(externalExchangeRateService);
+    }
+
+    @Test
+    void getRate_notAnIsoCurrencyCode_stillUsesAStoredRate() {
+        // A user's manual rate for a made-up code keeps working; only the provider is off limits.
+        when(exchangeRateRepository.findRate(USER, "QQQ", "BRL", DATE))
+                .thenReturn(Optional.of(new ExchangeRate("r1", "QQQ", "BRL", new BigDecimal("2.000000"), DATE, "MANUAL", Instant.EPOCH)));
+
+        assertThat(exchangeRateService.getRate(USER, "QQQ", "BRL", DATE)).contains(new BigDecimal("2.000000"));
+        verifyNoInteractions(externalExchangeRateService);
+    }
+
+    @Test
+    void getRate_afterTheUsersDailyLimit_stopsAskingTheProvider() {
+        when(exchangeRateRepository.findRate(any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(externalExchangeRateService.fetchRate(any(), any(), any())).thenReturn(Optional.empty());
+
+        for (int i = 0; i < USER_LOOKUPS_PER_DAY + 3; i++) {
+            assertThat(exchangeRateService.getRate(USER, "USD", "BRL", DATE.minusDays(i))).isEmpty();
+        }
+        verify(externalExchangeRateService, times(USER_LOOKUPS_PER_DAY)).fetchRate(any(), any(), any());
+
+        // Another user still has their own lookups.
+        exchangeRateService.getRate("user-2", "USD", "BRL", DATE);
+        verify(externalExchangeRateService, times(USER_LOOKUPS_PER_DAY + 1)).fetchRate(any(), any(), any());
+    }
+
+    @Test
+    void getRate_afterTheDailyLimitForAllUsers_stopsAskingTheProvider() {
+        when(exchangeRateRepository.findRate(any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(externalExchangeRateService.fetchRate(any(), any(), any())).thenReturn(Optional.empty());
+
+        for (int i = 0; i < LOOKUPS_PER_DAY + 2; i++) {
+            exchangeRateService.getRate("user-" + i, "USD", "BRL", DATE);
+        }
+
+        verify(externalExchangeRateService, times(LOOKUPS_PER_DAY)).fetchRate(any(), any(), any());
+    }
+
+    @Test
+    void getRate_storedRates_spendNoLookups() {
+        when(exchangeRateRepository.findRate(USER, "USD", "BRL", DATE))
+                .thenReturn(Optional.of(new ExchangeRate("r1", "USD", "BRL", new BigDecimal("5.000000"), DATE, "EXTERNAL_API", Instant.EPOCH)));
+        for (int i = 0; i < 10; i++) {
+            exchangeRateService.getRate(USER, "USD", "BRL", DATE);
+        }
+
+        when(exchangeRateRepository.findRate(USER, "EUR", "BRL", DATE)).thenReturn(Optional.empty());
+        when(exchangeRateRepository.findRate(USER, "BRL", "EUR", DATE)).thenReturn(Optional.empty());
+        when(externalExchangeRateService.fetchRate("EUR", "BRL", DATE)).thenReturn(Optional.empty());
+        exchangeRateService.getRate(USER, "EUR", "BRL", DATE);
+
+        verify(externalExchangeRateService).fetchRate("EUR", "BRL", DATE);
+    }
+
+    @Test
+    void refreshRate_isNotLimitedByTheUsersBudget() {
+        // The admin fetch spends quota deliberately; the users' budget does not apply to it.
+        when(exchangeRateRepository.findRate(any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(externalExchangeRateService.fetchRate(any(), any(), any())).thenReturn(Optional.empty());
+        for (int i = 0; i < LOOKUPS_PER_DAY; i++) {
+            exchangeRateService.getRate("user-" + i, "USD", "BRL", DATE);
+        }
+
+        exchangeRateService.refreshRate("USD", "BRL", DATE);
+
+        verify(externalExchangeRateService, times(LOOKUPS_PER_DAY + 1)).fetchRate(any(), any(), any());
     }
 
     // --- convert tests ---
