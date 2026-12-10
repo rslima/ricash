@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.tuple;
  * converted amount for existing entries in neither the envelope's currency nor
  * converted into it, by the app's rate rules, and rebuilds
  * envelope_monthly_summary. Runs on a scratch database in the test container,
- * seeded at V17, so the app's own database stays untouched.
+ * seeded at V17 and migrated to V18, so the app's own database stays untouched.
  */
 @SpringBootTest
 @Import(TestRicashApplication.class)
@@ -38,7 +38,7 @@ class EnvelopeSpendingMigrationTest {
 
     private JdbcClient scratch;
     private Flyway flywayToV17;
-    private Flyway flywayToLatest;
+    private Flyway flywayToV18;
 
     @BeforeEach
     void createScratchDatabase() {
@@ -50,7 +50,8 @@ class EnvelopeSpendingMigrationTest {
         var dataSource = new DriverManagerDataSource(url, postgres.getUsername(), postgres.getPassword());
         scratch = JdbcClient.create(dataSource);
         flywayToV17 = Flyway.configure().dataSource(dataSource).target("17").load();
-        flywayToLatest = Flyway.configure().dataSource(dataSource).load();
+        // V18 as written: later migrations (V19 counts credits) change what it leaves.
+        flywayToV18 = Flyway.configure().dataSource(dataSource).target("18").load();
     }
 
     @AfterEach
@@ -98,7 +99,7 @@ class EnvelopeSpendingMigrationTest {
                        ('april-in', 'april', 'food',    30.00, 'DEBIT',  'BRL', NULL,  NULL,  'groceries');
                 """).update();
 
-        flywayToLatest.migrate();
+        flywayToV18.migrate();
 
         assertThat(scratch.sql("""
                         SELECT id, envelope_amount FROM transaction_entries
@@ -143,7 +144,7 @@ class EnvelopeSpendingMigrationTest {
                 VALUES ('usd', 'march', 'abroad', 20.00, 'DEBIT', 'USD', 'groceries');
                 """).update();
 
-        flywayToLatest.migrate();
+        flywayToV18.migrate();
         // Deleting the backfilled entry removes exactly what the rebuild counted.
         scratch.sql("DELETE FROM transaction_entries WHERE id = 'usd'").update();
 

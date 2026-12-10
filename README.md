@@ -19,7 +19,7 @@ Personal finance manager built on double-entry bookkeeping. Ricash tracks ledger
 - **Ledgers**: one user can own several ledgers; every nested resource is addressed by ledger slug.
 - **Accounts**: tree-structured chart of accounts with types (asset, liability, income, expense, ...), per-account currency, and trigger-maintained balance and monthly rollups.
 - **Transactions**: double-entry with multiple entries per transaction. Debits and credits must balance per original currency. Includes description autocomplete, templates and export.
-- **Envelope budgeting**: envelopes mapped to accounts, monthly allocations, rollover with clamp-at-zero carry, budget summary and to-be-budgeted math. Each envelope budgets in its own currency, spending paid in another currency included; to-be-budgeted is shown per currency.
+- **Envelope budgeting**: envelopes mapped to accounts, monthly allocations, rollover with clamp-at-zero carry, budget summary and to-be-budgeted math. Each envelope budgets in its own currency, spending paid in another currency included; to-be-budgeted is shown per currency. Refunds lower an expense envelope's spending, and income envelopes track the income received.
 - **Reports**: balance summary, monthly report, income and expense breakdowns, category drill-downs.
 - **Exchange rates**: EODHD forex end-of-day rates shared by every user, kept fresh by a daily refresh sweep, plus each user's own manual rates, which only they see and which win over the provider rate on the same day. Admins can fetch a rate on demand and re-fetch every stored provider rate.
 - **Instruments and portfolio**: holdings, historical prices, portfolio positions, on-demand and daily price fetch by ISIN from EODHD.

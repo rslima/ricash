@@ -225,14 +225,19 @@ public class DbFixtures {
     }
 
     public void insertEnvelope(String id, String ledgerId, String name, String currency) {
+        insertEnvelope(id, ledgerId, name, currency, "EXPENSE");
+    }
+
+    public void insertEnvelope(String id, String ledgerId, String name, String currency, String type) {
         jdbcClient.sql("""
                         INSERT INTO envelopes (id, ledger_id, parent_envelope_id, name, description, currency, type, status, created_at)
-                        VALUES (:id, :ledgerId, null, :name, null, :currency, 'EXPENSE', 'ACTIVE', :createdAt)
+                        VALUES (:id, :ledgerId, null, :name, null, :currency, :type, 'ACTIVE', :createdAt)
                         """)
                 .param("id", id)
                 .param("ledgerId", ledgerId)
                 .param("name", name)
                 .param("currency", currency)
+                .param("type", type)
                 .param("createdAt", Timestamp.from(Instant.now()))
                 .update();
     }

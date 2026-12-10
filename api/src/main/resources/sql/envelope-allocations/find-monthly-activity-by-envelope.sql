@@ -8,7 +8,9 @@ FROM (
     WHERE envelope_id = :envelopeId
     UNION ALL
     SELECT ems.envelope_id, ems.period_year, ems.period_month,
-           0::numeric, ems.spent_total
+           0::numeric,
+           CASE WHEN e.type = 'INCOME' THEN ems.credit_total - ems.spent_total
+                ELSE ems.spent_total - ems.credit_total END
     FROM envelope_monthly_summary ems
     JOIN envelopes e ON e.id = ems.envelope_id
     WHERE ems.envelope_id = :envelopeId AND ems.currency = e.currency
