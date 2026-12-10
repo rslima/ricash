@@ -499,6 +499,10 @@
     "allocated": "Allocated",
     "spent": "Spent",
     "received": "Received",
+    "left": "{{amount}} left",
+    "over": "{{amount}} over",
+    "toReceive": "{{amount}} to go",
+    "aboveTarget": "{{amount}} above target",
     "available": "Available",
     "progress": "Progress",
     "months": {

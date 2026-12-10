@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from "react"
+import { Fragment, useState, useMemo, useRef } from "react"
 import { Link } from "react-router"
 import { useTranslation } from "react-i18next"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -24,7 +24,7 @@ import { useEnvelopes, useBudgetSummary, useAllocateEnvelope } from "@/api/envel
 import type { EnvelopeBalance } from "@/api/envelopes"
 import type { EnvelopeResource, EnvelopeType } from "@/api/types"
 import { formatCurrency, parseMoneyInput } from "@/lib/utils"
-import { ChevronLeft, ChevronRight, FolderOpen, TrendingUp, TrendingDown, PiggyBank } from "lucide-react"
+import { ChevronDown, ChevronLeft, ChevronRight, FolderOpen, TrendingUp, TrendingDown, PiggyBank } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useErrorHandler } from "@/hooks/use-error-handler"
 import { SignInRequired } from "@/components/SignInRequired"
@@ -34,18 +34,31 @@ import { LedgerSelector } from "@/components/LedgerSelector"
 import { useLedgerSelection } from "@/hooks/use-ledger-selection"
 import { combineQueries, useQueryErrorToast } from "@/hooks/use-query-error-toast"
 import { MONTH_KEYS } from "@/lib/dates"
+import { buildTree, type TreeNode } from "@/lib/tree"
+import { useExpandableTree } from "@/hooks/use-expandable-tree"
 
 interface BudgetProgressBarProps {
+  type: EnvelopeType
   spent: number
   allocated: number
   available: number
   currency: string
 }
 
-function BudgetProgressBar({ spent, allocated, available, currency }: BudgetProgressBarProps) {
+/**
+ * Spent (or, for an income envelope, received) against the allocation. Going
+ * past it is a warning for an expense envelope and good news for an income one.
+ */
+function BudgetProgressBar({ type, spent, allocated, available, currency }: BudgetProgressBarProps) {
+  const { t } = useTranslation()
+  const isIncome = type === "INCOME"
   const percent = allocated > 0 ? Math.min((spent / allocated) * 100, 100) : 0
-  const isOverBudget = spent > allocated
-  const isNearLimit = percent >= 80 && percent < 100
+  const isOverBudget = !isIncome && spent > allocated
+  const isNearLimit = !isIncome && percent >= 80 && percent < 100
+  const amount = formatCurrency(Math.abs(available), currency)
+  const remaining = available >= 0
+    ? t(isIncome ? "budget.toReceive" : "budget.left", { amount })
+    : t(isIncome ? "budget.aboveTarget" : "budget.over", { amount })
 
   return (
     <div className="w-full">
@@ -67,10 +80,10 @@ function BudgetProgressBar({ spent, allocated, available, currency }: BudgetProg
         <span
           className={cn(
             "font-medium",
-            available < 0 ? "text-destructive" : "text-primary"
+            isOverBudget ? "text-destructive" : "text-primary"
           )}
         >
-          {formatCurrency(available, currency)} {available >= 0 ? "left" : "over"}
+          {remaining}
         </span>
       </div>
     </div>
@@ -81,9 +94,22 @@ interface EnvelopeBudgetRowProps {
   envelope: EnvelopeResource
   balance: EnvelopeBalance | undefined
   onAllocate: (envelopeId: string, amount: number) => void
+  depth: number
+  hasChildren: boolean
+  isExpanded: boolean
+  onToggleExpand: (envelopeId: string) => void
 }
 
-function EnvelopeBudgetRow({ envelope, balance, onAllocate }: EnvelopeBudgetRowProps) {
+/** One envelope's own numbers; a parent's row does not include its children's. */
+function EnvelopeBudgetRow({
+  envelope,
+  balance,
+  onAllocate,
+  depth,
+  hasChildren,
+  isExpanded,
+  onToggleExpand,
+}: EnvelopeBudgetRowProps) {
   const { t } = useTranslation()
   const [isEditing, setIsEditing] = useState(false)
   const [editValue, setEditValue] = useState("")
@@ -126,7 +152,20 @@ function EnvelopeBudgetRow({ envelope, balance, onAllocate }: EnvelopeBudgetRowP
   return (
     <TableRow>
       <TableCell className="font-medium">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2" style={{ paddingLeft: `${depth * 24}px` }}>
+          {hasChildren ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6 p-0"
+              aria-label={isExpanded ? t("common.collapse") : t("common.expand")}
+              onClick={() => onToggleExpand(envelope.id)}
+            >
+              {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            </Button>
+          ) : (
+            <span className="w-6" />
+          )}
           <FolderOpen className="h-4 w-4 text-muted-foreground" />
           {envelope.attributes.name}
         </div>
@@ -163,12 +202,13 @@ function EnvelopeBudgetRow({ envelope, balance, onAllocate }: EnvelopeBudgetRowP
         {formatCurrency(spent, currency)}
       </TableCell>
       <TableCell className="text-right font-mono">
-        <span className={cn(available < 0 ? "text-destructive" : "text-primary")}>
+        <span className={cn(available < 0 && envelope.attributes.type === "EXPENSE" ? "text-destructive" : "text-primary")}>
           {formatCurrency(available, currency)}
         </span>
       </TableCell>
       <TableCell className="w-48">
         <BudgetProgressBar
+          type={envelope.attributes.type}
           spent={spent}
           allocated={allocated}
           available={available}
@@ -177,6 +217,42 @@ function EnvelopeBudgetRow({ envelope, balance, onAllocate }: EnvelopeBudgetRowP
       </TableCell>
     </TableRow>
   )
+}
+
+interface EnvelopeBudgetRowsProps {
+  nodes: TreeNode<EnvelopeResource>[]
+  depth: number
+  balanceMap: Map<string, EnvelopeBalance>
+  expandedIds: Set<string>
+  onToggleExpand: (envelopeId: string) => void
+  onAllocate: (envelopeId: string, amount: number) => void
+}
+
+/** An envelope tree, children indented under their (expanded) parent. */
+function EnvelopeBudgetRows({ nodes, depth, balanceMap, expandedIds, onToggleExpand, onAllocate }: EnvelopeBudgetRowsProps) {
+  return nodes.map(({ item: envelope, children }) => (
+    <Fragment key={envelope.id}>
+      <EnvelopeBudgetRow
+        envelope={envelope}
+        balance={balanceMap.get(envelope.id)}
+        onAllocate={onAllocate}
+        depth={depth}
+        hasChildren={children.length > 0}
+        isExpanded={expandedIds.has(envelope.id)}
+        onToggleExpand={onToggleExpand}
+      />
+      {children.length > 0 && expandedIds.has(envelope.id) && (
+        <EnvelopeBudgetRows
+          nodes={children}
+          depth={depth + 1}
+          balanceMap={balanceMap}
+          expandedIds={expandedIds}
+          onToggleExpand={onToggleExpand}
+          onAllocate={onAllocate}
+        />
+      )}
+    </Fragment>
+  ))
 }
 
 export function Budget() {
@@ -221,21 +297,17 @@ export function Budget() {
 
   const allocateEnvelopeMutation = useAllocateEnvelope(selectedLedgerSlug ?? "")
 
-  const envelopesByType = useMemo(() => {
-    const grouped: Record<EnvelopeType, EnvelopeResource[]> = {
-      INCOME: [],
-      EXPENSE: [],
-    }
-
-    envelopes.forEach((envelope) => {
-      // Only show top-level envelopes (no parent)
-      if (!envelope.attributes.parentEnvelopeId) {
-        grouped[envelope.attributes.type].push(envelope)
-      }
-    })
-
-    return grouped
+  // One tree per section. A child of another type than its parent is a root
+  // in its own section, so every envelope appears somewhere.
+  const envelopeTrees = useMemo(() => {
+    const tree = (type: EnvelopeType) => buildTree(
+      envelopes.filter((envelope) => envelope.attributes.type === type),
+      (envelope) => envelope.id,
+      (envelope) => envelope.attributes.parentEnvelopeId
+    )
+    return { INCOME: tree("INCOME"), EXPENSE: tree("EXPENSE") }
   }, [envelopes])
+  const { expandedIds, toggle } = useExpandableTree(envelopes)
 
   const balanceMap = useMemo(() => {
     const map = new Map<string, EnvelopeBalance>()
@@ -416,7 +488,7 @@ export function Budget() {
       ) : (
         <div className="space-y-6">
           {/* Income Targets */}
-          {envelopesByType.INCOME.length > 0 && (
+          {envelopeTrees.INCOME.length > 0 && (
             <Card>
               <CardHeader>
                 <div className="flex items-center gap-2">
@@ -438,14 +510,14 @@ export function Budget() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {envelopesByType.INCOME.map((envelope) => (
-                      <EnvelopeBudgetRow
-                        key={envelope.id}
-                        envelope={envelope}
-                        balance={balanceMap.get(envelope.id)}
-                        onAllocate={handleAllocate}
-                      />
-                    ))}
+                    <EnvelopeBudgetRows
+                      nodes={envelopeTrees.INCOME}
+                      depth={0}
+                      balanceMap={balanceMap}
+                      expandedIds={expandedIds}
+                      onToggleExpand={toggle}
+                      onAllocate={handleAllocate}
+                    />
                   </TableBody>
                 </Table>
               </CardContent>
@@ -453,7 +525,7 @@ export function Budget() {
           )}
 
           {/* Expense Limits */}
-          {envelopesByType.EXPENSE.length > 0 && (
+          {envelopeTrees.EXPENSE.length > 0 && (
             <Card>
               <CardHeader>
                 <div className="flex items-center gap-2">
@@ -475,14 +547,14 @@ export function Budget() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {envelopesByType.EXPENSE.map((envelope) => (
-                      <EnvelopeBudgetRow
-                        key={envelope.id}
-                        envelope={envelope}
-                        balance={balanceMap.get(envelope.id)}
-                        onAllocate={handleAllocate}
-                      />
-                    ))}
+                    <EnvelopeBudgetRows
+                      nodes={envelopeTrees.EXPENSE}
+                      depth={0}
+                      balanceMap={balanceMap}
+                      expandedIds={expandedIds}
+                      onToggleExpand={toggle}
+                      onAllocate={handleAllocate}
+                    />
                   </TableBody>
                 </Table>
               </CardContent>

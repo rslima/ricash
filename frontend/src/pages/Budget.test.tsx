@@ -241,6 +241,80 @@ describe("Budget", () => {
       expect(screen.getByText("-")).toBeInTheDocument()
     })
 
+    it("shows child envelopes under their parent, each with its own numbers", async () => {
+      const user = userEvent.setup()
+      const envelopes = [
+        makeEnvelope({ id: "env-food", attributes: { name: "Food" } }),
+        makeEnvelope({ id: "env-groceries", attributes: { name: "Groceries", parentEnvelopeId: "env-food" } }),
+      ]
+      mockLedgerWith(envelopes, makeBudgetSummary({
+        envelopeBalances: [
+          makeBalance("env-food", { allocated: 100, available: 100 }),
+          makeBalance("env-groceries", { allocated: 400, spent: 150, available: 250 }),
+        ],
+      }))
+
+      renderBudget()
+
+      // The parent's row has only its own allocation, not its child's
+      expect(await screen.findByText("Groceries")).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "$100.00" })).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "$400.00" })).toBeInTheDocument()
+      expect(screen.getByText("$250.00 left")).toBeInTheDocument()
+
+      await user.click(screen.getByRole("button", { name: "Collapse" }))
+      expect(screen.queryByText("Groceries")).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole("button", { name: "Expand" }))
+      expect(screen.getByText("Groceries")).toBeInTheDocument()
+    })
+
+    it("shows a child of another type than its parent in its own section", async () => {
+      const envelopes = [
+        makeEnvelope({ id: "env-work", attributes: { name: "Work" } }),
+        makeEnvelope({ id: "env-bonus", attributes: { name: "Bonus", type: "INCOME", parentEnvelopeId: "env-work" } }),
+      ]
+      mockLedgerWith(envelopes)
+
+      renderBudget()
+
+      expect(await screen.findByText("Bonus")).toBeInTheDocument()
+      expect(screen.getByText("Income Targets")).toBeInTheDocument()
+    })
+
+    it("shows income above its target as good news, and spending over its limit as a warning", async () => {
+      const envelopes = [
+        makeEnvelope({ id: "env-salary", attributes: { name: "Salary", type: "INCOME" } }),
+        makeEnvelope({ id: "env-dining", attributes: { name: "Dining" } }),
+      ]
+      mockLedgerWith(envelopes, makeBudgetSummary({
+        envelopeBalances: [
+          makeBalance("env-salary", { allocated: 3000, spent: 3500, available: -500 }),
+          makeBalance("env-dining", { allocated: 100, spent: 150, available: -50 }),
+        ],
+      }))
+
+      renderBudget()
+
+      expect(await screen.findByText("$500.00 above target")).toHaveClass("text-primary")
+      expect(screen.getByText("-$500.00")).not.toHaveClass("text-destructive")
+      expect(screen.getByText("$50.00 over")).toHaveClass("text-destructive")
+      expect(screen.getByText("-$50.00")).toHaveClass("text-destructive")
+    })
+
+    it("shows what an income envelope still has to receive", async () => {
+      mockLedgerWith(
+        [makeEnvelope({ id: "env-salary", attributes: { name: "Salary", type: "INCOME" } })],
+        makeBudgetSummary({
+          envelopeBalances: [makeBalance("env-salary", { allocated: 3000, spent: 1000, available: 2000 })],
+        })
+      )
+
+      renderBudget()
+
+      expect(await screen.findByText("$2,000.00 to go")).toBeInTheDocument()
+    })
+
     it("shows empty state when there are no envelopes", async () => {
       mockLedgerWith([])
 
