@@ -1,8 +1,9 @@
-import { lazy, Suspense } from "react"
+import { Suspense } from "react"
 import { BrowserRouter, Routes, Route } from "react-router"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
 import { queryClient } from "@/lib/queryClient"
+import { lazyPage } from "@/lib/lazy-page"
 import { AuthProvider } from "@/contexts/AuthProvider"
 import { ThemeProvider } from "@/contexts/ThemeProvider"
 import { Toaster } from "@/components/ui/sonner"
@@ -13,27 +14,22 @@ import { TableSkeleton } from "@/components/ui/table-skeleton"
 import { Callback } from "@/pages/Callback"
 import { NotFound } from "@/pages/NotFound"
 
-// Pages are code-split per route; they use named exports, hence the remap.
-const Dashboard = lazy(() => import("@/pages/Dashboard").then((m) => ({ default: m.Dashboard })))
-const Ledgers = lazy(() => import("@/pages/Ledgers").then((m) => ({ default: m.Ledgers })))
-const Accounts = lazy(() => import("@/pages/Accounts").then((m) => ({ default: m.Accounts })))
-const AccountTransactions = lazy(() =>
-  import("@/pages/AccountTransactions").then((m) => ({ default: m.AccountTransactions }))
-)
-const Transactions = lazy(() => import("@/pages/Transactions").then((m) => ({ default: m.Transactions })))
-const ExchangeRates = lazy(() => import("@/pages/ExchangeRates").then((m) => ({ default: m.ExchangeRates })))
-const Instruments = lazy(() => import("@/pages/Instruments").then((m) => ({ default: m.Instruments })))
-const InstrumentPrices = lazy(() =>
-  import("@/pages/InstrumentPrices").then((m) => ({ default: m.InstrumentPrices }))
-)
-const Portfolio = lazy(() => import("@/pages/Portfolio").then((m) => ({ default: m.Portfolio })))
-const Settings = lazy(() => import("@/pages/Settings").then((m) => ({ default: m.Settings })))
-const Budget = lazy(() => import("@/pages/Budget").then((m) => ({ default: m.Budget })))
-const Envelopes = lazy(() => import("@/pages/Envelopes").then((m) => ({ default: m.Envelopes })))
-const Reports = lazy(() => import("@/pages/Reports").then((m) => ({ default: m.Reports })))
-const CategoryTransactions = lazy(() =>
-  import("@/pages/CategoryTransactions").then((m) => ({ default: m.CategoryTransactions }))
-)
+// Pages are code-split per route; they use named exports, which lazyPage picks
+// (and it rides out the reload onto a new deploy, see lib/lazy-page).
+const Dashboard = lazyPage(() => import("@/pages/Dashboard"), "Dashboard")
+const Ledgers = lazyPage(() => import("@/pages/Ledgers"), "Ledgers")
+const Accounts = lazyPage(() => import("@/pages/Accounts"), "Accounts")
+const AccountTransactions = lazyPage(() => import("@/pages/AccountTransactions"), "AccountTransactions")
+const Transactions = lazyPage(() => import("@/pages/Transactions"), "Transactions")
+const ExchangeRates = lazyPage(() => import("@/pages/ExchangeRates"), "ExchangeRates")
+const Instruments = lazyPage(() => import("@/pages/Instruments"), "Instruments")
+const InstrumentPrices = lazyPage(() => import("@/pages/InstrumentPrices"), "InstrumentPrices")
+const Portfolio = lazyPage(() => import("@/pages/Portfolio"), "Portfolio")
+const Settings = lazyPage(() => import("@/pages/Settings"), "Settings")
+const Budget = lazyPage(() => import("@/pages/Budget"), "Budget")
+const Envelopes = lazyPage(() => import("@/pages/Envelopes"), "Envelopes")
+const Reports = lazyPage(() => import("@/pages/Reports"), "Reports")
+const CategoryTransactions = lazyPage(() => import("@/pages/CategoryTransactions"), "CategoryTransactions")
 
 // Pages reachable both unscoped (/x) and ledger-scoped (/ledgers/:ledgerSlug/x).
 const scopedRoutes = [
