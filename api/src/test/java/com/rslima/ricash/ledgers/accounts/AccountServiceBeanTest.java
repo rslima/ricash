@@ -141,6 +141,46 @@ class AccountServiceBeanTest {
     }
 
     @Test
+    void update_currencyOfAnAccountWithTransactions_throwsWithoutWriting() {
+        var request = new UpdateAccountRequest("Checking", null, AccountType.ASSET, "BRL", null);
+
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(accountRepository.findById(LEDGER_ID, ACCOUNT_ID)).thenReturn(Optional.of(createTestAccount()));
+        when(accountRepository.hasTransactions(ACCOUNT_ID)).thenReturn(true);
+
+        assertThatThrownBy(() -> accountService.update(USER_ID, LEDGER_SLUG, ACCOUNT_ID, request))
+                .isInstanceOf(AccountCurrencyLockedException.class);
+        verify(accountRepository, never()).update(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void update_currencyOfAnUnusedAccount_isAllowed() {
+        var request = new UpdateAccountRequest("Checking", null, AccountType.ASSET, "BRL", null);
+
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(accountRepository.findById(LEDGER_ID, ACCOUNT_ID)).thenReturn(Optional.of(createTestAccount()));
+        when(accountRepository.hasTransactions(ACCOUNT_ID)).thenReturn(false);
+
+        accountService.update(USER_ID, LEDGER_SLUG, ACCOUNT_ID, request);
+
+        verify(accountRepository).update(LEDGER_ID, ACCOUNT_ID, "Checking", null, AccountType.ASSET, "BRL", null);
+    }
+
+    @Test
+    void update_sameCurrency_skipsTheTransactionsCheck() {
+        // Renaming an account with transactions must keep working.
+        var request = new UpdateAccountRequest("Main checking", null, AccountType.ASSET, "USD", null);
+
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(accountRepository.findById(LEDGER_ID, ACCOUNT_ID)).thenReturn(Optional.of(createTestAccount()));
+
+        accountService.update(USER_ID, LEDGER_SLUG, ACCOUNT_ID, request);
+
+        verify(accountRepository, never()).hasTransactions(any());
+        verify(accountRepository).update(LEDGER_ID, ACCOUNT_ID, "Main checking", null, AccountType.ASSET, "USD", null);
+    }
+
+    @Test
     void update_notFound_throws() {
         var request = new UpdateAccountRequest("Updated", "Desc", AccountType.ASSET, "USD", null);
 

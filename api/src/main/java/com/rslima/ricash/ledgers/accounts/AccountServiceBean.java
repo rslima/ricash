@@ -79,10 +79,12 @@ public class AccountServiceBean implements AccountService {
     public Account update(String userId, String ledgerSlug, String accountId, UpdateAccountRequest request) {
         final var ledger = ledgerAccess.requireLedger(userId, ledgerSlug);
 
-        // Verify account exists
-        accountRepository.findById(ledger.id(), accountId)
+        final var existing = accountRepository.findById(ledger.id(), accountId)
                 .orElseThrow(() -> new AccountNotFoundException(accountId));
         validateParent(ledger.id(), accountId, request.parentAccountId());
+        if (!existing.currency().equals(request.currency()) && accountRepository.hasTransactions(accountId)) {
+            throw new AccountCurrencyLockedException(accountId);
+        }
 
         final var updated = accountRepository.update(
                 ledger.id(),
