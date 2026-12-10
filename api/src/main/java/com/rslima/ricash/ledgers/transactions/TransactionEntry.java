@@ -19,6 +19,9 @@ import java.math.BigDecimal;
  * @param quantity optional quantity for investment transactions
  * @param instrumentSymbol optional instrument symbol for display purposes
  * @param envelopeId optional envelope ID for budget tracking
+ * @param envelopeAmount the entry's amount in its envelope's currency, set only
+ *                       when neither {@code amount} nor {@code convertedAmount}
+ *                       is in that currency (V18); written, never read back
  */
 public record TransactionEntry(
     String accountId,
@@ -29,8 +32,27 @@ public record TransactionEntry(
     String instrumentId,
     BigDecimal quantity,
     String instrumentSymbol,
-    String envelopeId
+    String envelopeId,
+    BigDecimal envelopeAmount
 ) {
+    /**
+     * An entry as read back: the envelope amount only matters to the summary trigger.
+     */
+    public TransactionEntry(
+            String accountId,
+            TransactionEntryType type,
+            MonetaryAmount amount,
+            MonetaryAmount convertedAmount,
+            String accountName,
+            String instrumentId,
+            BigDecimal quantity,
+            String instrumentSymbol,
+            String envelopeId
+    ) {
+        this(accountId, type, amount, convertedAmount, accountName, instrumentId, quantity, instrumentSymbol,
+                envelopeId, null);
+    }
+
     /**
      * Constructor for backward compatibility without instrument and envelope fields.
      */
@@ -41,7 +63,7 @@ public record TransactionEntry(
             MonetaryAmount convertedAmount,
             String accountName
     ) {
-        this(accountId, type, amount, convertedAmount, accountName, null, null, null, null);
+        this(accountId, type, amount, convertedAmount, accountName, null, null, null, null, null);
     }
 
     /**
@@ -57,6 +79,7 @@ public record TransactionEntry(
             BigDecimal quantity,
             String instrumentSymbol
     ) {
-        this(accountId, type, amount, convertedAmount, accountName, instrumentId, quantity, instrumentSymbol, null);
+        this(accountId, type, amount, convertedAmount, accountName, instrumentId, quantity, instrumentSymbol, null,
+                null);
     }
 }

@@ -22,7 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Verifies the trigger-maintained monthly_account_summary and
  * envelope_monthly_summary tables (V13): expense/income breakdowns roll up the
- * account subtree currency-aware, envelope spend uses the effective amount, and
+ * account subtree currency-aware, envelope spend counts in the envelope's
+ * currency (V18), and
  * both stay fresh when a transaction's month changes or entries are deleted.
  */
 @SpringBootTest
@@ -73,6 +74,18 @@ class MonthlySummaryTest {
         fixtures.insertTransaction("t3", "ledger-1", "EUR snack", LocalDate.of(2026, 1, 20));
         fixtures.insertEntry("t3", "groceries", "50.00", "DEBIT", "EUR", "55.00", "USD", "food");
         fixtures.insertEntry("t3", "checking", "55.00", "CREDIT", "USD", null, null, null);
+
+        // March: a BRL envelope paid from USD accounts (V18: spending counts in the envelope's currency).
+        fixtures.insertAccount("trips", "ledger-1", null, "Trips", "USD", "EXPENSE");
+        fixtures.insertEnvelope("travel", "ledger-1", "Travel", "BRL");
+        // T4: 30 USD, neither side in BRL, so the stored envelope amount (150 BRL) counts
+        fixtures.insertTransaction("t4", "ledger-1", "Hotel", LocalDate.of(2026, 3, 5));
+        fixtures.insertEntry("t4", "trips", "30.00", "DEBIT", "USD", null, null, "travel", "150.00");
+        fixtures.insertEntry("t4", "checking", "30.00", "CREDIT", "USD", null, null, null);
+        // T5: 100 BRL converted to 20 USD, so the original 100 BRL counts
+        fixtures.insertTransaction("t5", "ledger-1", "Taxi", LocalDate.of(2026, 3, 6));
+        fixtures.insertEntry("t5", "trips", "100.00", "DEBIT", "BRL", "20.00", "USD", "travel");
+        fixtures.insertEntry("t5", "checking", "100.00", "CREDIT", "BRL", "20.00", "USD", null);
     }
 
     @Test
@@ -93,9 +106,24 @@ class MonthlySummaryTest {
 
     @Test
     void envelopeSpent_usesEffectiveAmountAcrossEntries() {
-        // 200 (T2) + 55 (T3 effective to_amount) = 255
+        // 200 (T2) + 55 (T3's converted amount, in the envelope's USD) = 255
         assertThat(spentFor("food", 2026, 1))
                 .isEqualByComparingTo("255.00");
+    }
+
+    @Test
+    void envelopeSpent_countsInTheEnvelopeCurrency() {
+        // 150 BRL (T4's envelope amount) + 100 BRL (T5's original amount); no USD row
+        assertThat(spentFor("travel", 2026, 3)).isEqualByComparingTo("250.00");
+        assertThat(jdbcClient.sql("SELECT DISTINCT currency FROM envelope_monthly_summary WHERE envelope_id = 'travel'")
+                .query(String.class).list()).containsExactly("BRL");
+    }
+
+    @Test
+    void deletingAnEntryWithAnEnvelopeAmount_removesThatAmount() {
+        jdbcClient.sql("DELETE FROM transaction_entries WHERE transaction_id = 't4'").update();
+
+        assertThat(spentFor("travel", 2026, 3)).isEqualByComparingTo("100.00");
     }
 
     @Test
@@ -171,16 +199,23 @@ class MonthlySummaryTest {
         assertThat(accountMismatches).isZero();
 
         var envelopeMismatches = jdbcClient.sql("""
-                        WITH expected AS (
+                        WITH spending AS (
                             SELECT te.envelope_id,
                                    EXTRACT(YEAR FROM t.date)::int AS period_year,
                                    EXTRACT(MONTH FROM t.date)::int AS period_month,
-                                   COALESCE(te.to_currency, te.currency) AS currency,
-                                   SUM(COALESCE(te.to_amount, te.amount)) AS spent_total
-                            FROM transaction_entries te JOIN transactions t ON t.id = te.transaction_id
-                            WHERE te.envelope_id IS NOT NULL AND te.type = 'DEBIT'
-                            GROUP BY te.envelope_id, EXTRACT(YEAR FROM t.date)::int,
-                                     EXTRACT(MONTH FROM t.date)::int, COALESCE(te.to_currency, te.currency)
+                                   e.currency,
+                                   CASE WHEN te.currency = e.currency THEN te.amount
+                                        WHEN te.to_currency = e.currency THEN te.to_amount
+                                        ELSE te.envelope_amount END AS spent
+                            FROM transaction_entries te
+                            JOIN transactions t ON t.id = te.transaction_id
+                            JOIN envelopes e ON e.id = te.envelope_id
+                            WHERE te.type = 'DEBIT'
+                        ), expected AS (
+                            SELECT envelope_id, period_year, period_month, currency, SUM(spent) AS spent_total
+                            FROM spending
+                            WHERE spent IS NOT NULL
+                            GROUP BY envelope_id, period_year, period_month, currency
                         )
                         SELECT COUNT(*) FROM expected e
                         FULL OUTER JOIN envelope_monthly_summary s

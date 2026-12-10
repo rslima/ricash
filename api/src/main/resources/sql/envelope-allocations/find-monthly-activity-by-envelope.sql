@@ -7,10 +7,11 @@ FROM (
     FROM envelope_allocations
     WHERE envelope_id = :envelopeId
     UNION ALL
-    SELECT envelope_id, period_year, period_month,
-           0::numeric, spent_total
-    FROM envelope_monthly_summary
-    WHERE envelope_id = :envelopeId
+    SELECT ems.envelope_id, ems.period_year, ems.period_month,
+           0::numeric, ems.spent_total
+    FROM envelope_monthly_summary ems
+    JOIN envelopes e ON e.id = ems.envelope_id
+    WHERE ems.envelope_id = :envelopeId AND ems.currency = e.currency
 ) activity
 WHERE period_year >= 2020
   AND (period_year, period_month) <= (:year, :month)

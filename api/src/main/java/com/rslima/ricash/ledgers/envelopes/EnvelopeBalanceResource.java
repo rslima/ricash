@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 public class EnvelopeBalanceResource {
     private String envelopeId;
+    private String currency;
     private int periodYear;
     private int periodMonth;
     private BigDecimal rollover;

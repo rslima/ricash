@@ -263,6 +263,7 @@ public class TransactionJdbcRepository implements TransactionRepository {
                     .param("instrumentId", entry.instrumentId())
                     .param("quantity", entry.quantity())
                     .param("envelopeId", entry.envelopeId())
+                    .param("envelopeAmount", entry.envelopeAmount())
                     .update();
         }
     }

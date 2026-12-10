@@ -163,8 +163,9 @@ class EnvelopeRolloverGoldenTest {
     @Test
     void toBeBudgeted_isIncomeMinusAllocations() {
         // 1000 income - (120 + 30 + 75) allocated in June
-        assertThat(envelopeService.getToBeBudgeted(USER, SLUG, 2026, 6))
-                .isEqualByComparingTo("775.00");
+        var toBeBudgeted = envelopeService.getToBeBudgeted(USER, SLUG, 2026, 6);
+        assertThat(toBeBudgeted).containsOnlyKeys("USD");
+        assertThat(toBeBudgeted.get("USD")).isEqualByComparingTo("775.00");
     }
 
     private void assertBalance(EnvelopeBalance balance, String rollover, String allocated, String spent, String available) {

@@ -232,8 +232,38 @@ describe("Envelopes", () => {
       expect(screen.getByRole("heading", { name: "Create Envelope" })).toBeInTheDocument()
       expect(screen.getByLabelText("Name")).toBeInTheDocument()
       expect(screen.getByLabelText("Currency")).toBeInTheDocument()
-      // Currency defaults to BRL
+      // Currency defaults to the ledger's (USD)
+      expect(screen.getByLabelText("Currency")).toHaveValue("USD")
+    })
+
+    it("starts a new top-level envelope after creating a child was cancelled", async () => {
+      const user = userEvent.setup()
+      mockLedgerWith([mockEnvelope]) // a BRL envelope in the USD ledger
+
+      renderEnvelopes()
+
+      await waitFor(() => {
+        expect(screen.getByText("Groceries")).toBeInTheDocument()
+      })
+
+      await user.click(screen.getByRole("button", { name: "Actions" }))
+      await user.click(await screen.findByRole("menuitem", { name: "Create Child Envelope" }))
       expect(screen.getByLabelText("Currency")).toHaveValue("BRL")
+      await user.click(screen.getByRole("button", { name: "Cancel" }))
+
+      await user.click(screen.getByRole("button", { name: /new envelope/i }))
+      await user.type(screen.getByLabelText("Name"), "Rent")
+      await user.click(screen.getByRole("button", { name: "Create Envelope" }))
+
+      await waitFor(() => {
+        expect(envelopesApi.createEnvelope).toHaveBeenCalledWith("personal-finance", {
+          name: "Rent",
+          description: undefined,
+          currency: "USD",
+          type: "EXPENSE",
+          parentEnvelopeId: undefined,
+        })
+      })
     })
 
     it("creates an envelope when form is submitted", async () => {
@@ -253,7 +283,7 @@ describe("Envelopes", () => {
       // Fill form (type stays at the EXPENSE default)
       await user.type(screen.getByLabelText("Name"), "Groceries")
       await user.clear(screen.getByLabelText("Currency"))
-      await user.type(screen.getByLabelText("Currency"), "USD")
+      await user.type(screen.getByLabelText("Currency"), "EUR")
       await user.type(screen.getByLabelText(/description/i), "Monthly food budget")
 
       // Submit
@@ -263,7 +293,7 @@ describe("Envelopes", () => {
         expect(envelopesApi.createEnvelope).toHaveBeenCalledWith("personal-finance", {
           name: "Groceries",
           description: "Monthly food budget",
-          currency: "USD",
+          currency: "EUR",
           type: "EXPENSE",
           parentEnvelopeId: undefined,
         })

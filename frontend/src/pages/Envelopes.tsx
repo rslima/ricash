@@ -333,6 +333,10 @@ function EnvelopeForm({
   )
 }
 
+function newTopLevelEnvelope(currency: string): EnvelopeFormData {
+  return { name: "", description: "", currency, type: "EXPENSE", status: "ACTIVE", parentEnvelopeId: "" }
+}
+
 export function Envelopes() {
   const { t } = useTranslation()
   const { isAuthenticated } = useAuth()
@@ -363,7 +367,7 @@ export function Envelopes() {
 
   // Server state: TanStack Query owns fetching, caching, and loading flags.
   const ledgerSelection = useLedgerSelection()
-  const { ledgers, selectedLedgerSlug, setSelectedLedgerSlug, selectedLedger } = ledgerSelection
+  const { ledgers, selectedLedgerSlug, setSelectedLedgerSlug, selectedLedger, ledgerCurrency } = ledgerSelection
   const copyEnvelopesMutation = useCopyEnvelopes(selectedLedgerSlug ?? "")
   // Copying needs another ledger to copy from.
   const canCopyEnvelopes = !!selectedLedger && ledgers.length > 1
@@ -464,11 +468,17 @@ export function Envelopes() {
       {
         onSuccess: () => {
           setIsCreateDialogOpen(false)
-          setFormData({ name: "", description: "", currency: "BRL", type: "EXPENSE", status: "ACTIVE", parentEnvelopeId: "" })
+          setFormData(newTopLevelEnvelope(ledgerCurrency))
         },
         onError: (error) => handleError(error, "createFailed"),
       }
     )
+  }
+
+  // A new top-level envelope starts in the ledger's currency, whatever the form held last.
+  const openCreateDialog = () => {
+    setFormData(newTopLevelEnvelope(ledgerCurrency))
+    setIsCreateDialogOpen(true)
   }
 
   const handleCreateChild = (parentEnvelope: EnvelopeResource) => {
@@ -578,7 +588,7 @@ export function Envelopes() {
               {t("copyFromLedger.button")}
             </Button>
           )}
-          <Button disabled={!selectedLedgerSlug} onClick={() => setIsCreateDialogOpen(true)}>
+          <Button disabled={!selectedLedgerSlug} onClick={openCreateDialog}>
             <Plus className="mr-2 h-4 w-4" />
             {t("envelopes.newEnvelope")}
           </Button>
@@ -775,7 +785,7 @@ export function Envelopes() {
               description={t("envelopes.noEnvelopesDescription")}
               action={
                 <div className="flex flex-wrap justify-center gap-2">
-                  <Button onClick={() => setIsCreateDialogOpen(true)}>
+                  <Button onClick={openCreateDialog}>
                     <Plus className="mr-2 h-4 w-4" />
                     {t("envelopes.createEnvelope")}
                   </Button>

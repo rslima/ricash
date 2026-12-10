@@ -5,6 +5,7 @@ import org.springframework.data.domain.Pageable;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -18,6 +19,9 @@ public interface EnvelopeRepository {
 
     /** The subset of {@code envelopeIds} that belong to the ledger. */
     Set<String> findIdsIn(String ledgerId, Collection<String> envelopeIds);
+
+    /** Currency by id of those of {@code envelopeIds} that belong to the ledger. */
+    Map<String, String> findCurrenciesByIds(String ledgerId, Collection<String> envelopeIds);
 
     Envelope create(String ledgerId, Envelope envelope);
 

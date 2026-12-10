@@ -3,14 +3,14 @@ package com.rslima.ricash.ledgers.envelopes;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public interface EnvelopeAllocationRepository {
 
     /**
      * One envelope-month of budget activity: the allocated amount and the
-     * spent total (summed across currencies, mirroring the historical
-     * behavior) for that period.
+     * spent total, both in the envelope's currency (V18).
      */
     record MonthlyActivity(String envelopeId, int periodYear, int periodMonth,
                            BigDecimal allocated, BigDecimal spent) {
@@ -32,9 +32,11 @@ public interface EnvelopeAllocationRepository {
 
     void deleteByEnvelopeId(String envelopeId);
 
-    BigDecimal sumAllocatedForPeriod(String ledgerId, int year, int month);
+    /** The month's allocations by envelope currency. */
+    Map<String, BigDecimal> sumAllocatedForPeriod(String ledgerId, int year, int month);
 
-    BigDecimal calculateIncomeForPeriod(String ledgerId, int year, int month);
+    /** The month's income (CREDIT entries to INCOME accounts) by the account's currency. */
+    Map<String, BigDecimal> calculateIncomeForPeriod(String ledgerId, int year, int month);
 
     /**
      * All envelope-months with an allocation or spending for every envelope of

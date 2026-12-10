@@ -132,6 +132,48 @@ class EnvelopeServiceBeanTest {
     }
 
     @Test
+    void update_currencyOfAnEnvelopeWithAllocations_throwsWithoutWriting() {
+        var request = new UpdateEnvelopeRequest("Groceries", null, EnvelopeType.EXPENSE, "BRL", EnvelopeStatus.ACTIVE, null);
+
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(envelopeRepository.findById(LEDGER_ID, ENVELOPE_ID)).thenReturn(Optional.of(createTestEnvelope()));
+        when(allocationRepository.findByEnvelopeId(ENVELOPE_ID)).thenReturn(List.of(
+                new EnvelopeAllocation("alloc-1", ENVELOPE_ID, 2026, 3, BigDecimal.TEN, null, Instant.now(), Instant.now())));
+
+        assertThatThrownBy(() -> envelopeService.update(USER_ID, LEDGER_SLUG, ENVELOPE_ID, request))
+                .isInstanceOf(EnvelopeCurrencyLockedException.class);
+        verify(envelopeRepository, never()).update(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void update_currencyOfAnEnvelopeWithTransactions_throwsWithoutWriting() {
+        var request = new UpdateEnvelopeRequest("Groceries", null, EnvelopeType.EXPENSE, "BRL", EnvelopeStatus.ACTIVE, null);
+
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(envelopeRepository.findById(LEDGER_ID, ENVELOPE_ID)).thenReturn(Optional.of(createTestEnvelope()));
+        when(envelopeRepository.hasTransactionEntries(ENVELOPE_ID)).thenReturn(true);
+
+        assertThatThrownBy(() -> envelopeService.update(USER_ID, LEDGER_SLUG, ENVELOPE_ID, request))
+                .isInstanceOf(EnvelopeCurrencyLockedException.class);
+        verify(envelopeRepository, never()).update(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void update_currencyOfAnUnusedEnvelope_isAllowed() {
+        var request = new UpdateEnvelopeRequest("Groceries", null, EnvelopeType.EXPENSE, "BRL", EnvelopeStatus.ACTIVE, null);
+
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(envelopeRepository.findById(LEDGER_ID, ENVELOPE_ID)).thenReturn(Optional.of(createTestEnvelope()));
+        when(envelopeRepository.hasTransactionEntries(ENVELOPE_ID)).thenReturn(false);
+        when(allocationRepository.findByEnvelopeId(ENVELOPE_ID)).thenReturn(List.of());
+
+        envelopeService.update(USER_ID, LEDGER_SLUG, ENVELOPE_ID, request);
+
+        verify(envelopeRepository).update(LEDGER_ID, ENVELOPE_ID, "Groceries", null, EnvelopeType.EXPENSE, "BRL",
+                EnvelopeStatus.ACTIVE, null);
+    }
+
+    @Test
     void update_notFound_throws() {
         var request = new UpdateEnvelopeRequest("Updated", "Desc", EnvelopeType.EXPENSE, "USD", EnvelopeStatus.ACTIVE, null);
 
@@ -343,12 +385,42 @@ class EnvelopeServiceBeanTest {
     @Test
     void getToBeBudgeted_calculatesIncomeMinusAllocated() {
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
-        when(allocationRepository.calculateIncomeForPeriod(LEDGER_ID, 2026, 3)).thenReturn(new BigDecimal("5000"));
-        when(allocationRepository.sumAllocatedForPeriod(LEDGER_ID, 2026, 3)).thenReturn(new BigDecimal("3000"));
+        when(allocationRepository.calculateIncomeForPeriod(LEDGER_ID, 2026, 3)).thenReturn(Map.of("USD", new BigDecimal("5000")));
+        when(allocationRepository.sumAllocatedForPeriod(LEDGER_ID, 2026, 3)).thenReturn(Map.of("USD", new BigDecimal("3000")));
 
         var result = envelopeService.getToBeBudgeted(USER_ID, LEDGER_SLUG, 2026, 3);
 
-        assertThat(result).isEqualByComparingTo(new BigDecimal("2000"));
+        assertThat(result).containsOnlyKeys("USD");
+        assertThat(result.get("USD")).isEqualByComparingTo("2000");
+    }
+
+    @Test
+    void getToBeBudgeted_keepsCurrenciesApart_ledgerCurrencyFirst() {
+        // A USD ledger with BRL and EUR activity: nothing is converted or summed across currencies.
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(allocationRepository.calculateIncomeForPeriod(LEDGER_ID, 2026, 3))
+                .thenReturn(Map.of("EUR", new BigDecimal("300"), "BRL", new BigDecimal("1000")));
+        when(allocationRepository.sumAllocatedForPeriod(LEDGER_ID, 2026, 3))
+                .thenReturn(Map.of("BRL", new BigDecimal("400"), "USD", new BigDecimal("50")));
+
+        var result = envelopeService.getToBeBudgeted(USER_ID, LEDGER_SLUG, 2026, 3);
+
+        assertThat(result.sequencedKeySet()).containsExactly("USD", "BRL", "EUR");
+        assertThat(result.get("USD")).isEqualByComparingTo("-50");
+        assertThat(result.get("BRL")).isEqualByComparingTo("600");
+        assertThat(result.get("EUR")).isEqualByComparingTo("300");
+    }
+
+    @Test
+    void getToBeBudgeted_noActivity_isZeroInTheLedgerCurrency() {
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(allocationRepository.calculateIncomeForPeriod(LEDGER_ID, 2026, 3)).thenReturn(Map.of());
+        when(allocationRepository.sumAllocatedForPeriod(LEDGER_ID, 2026, 3)).thenReturn(Map.of());
+
+        var result = envelopeService.getToBeBudgeted(USER_ID, LEDGER_SLUG, 2026, 3);
+
+        assertThat(result).containsOnlyKeys("USD");
+        assertThat(result.get("USD")).isEqualByComparingTo("0");
     }
 
     @Test
@@ -365,6 +437,7 @@ class EnvelopeServiceBeanTest {
 
         assertThat(result).hasSize(2);
         assertThat(result.getFirst().envelopeId()).isEqualTo("env-1");
+        assertThat(result.getFirst().currency()).isEqualTo("USD");
         assertThat(result.getFirst().available()).isEqualByComparingTo(new BigDecimal("75"));
         assertThat(result.getLast().envelopeId()).isEqualTo("env-2");
         assertThat(result.getLast().available()).isEqualByComparingTo(BigDecimal.ZERO);
