@@ -15,7 +15,9 @@ spring:
 ricash:
   security:
     jwt:
-      principal-claim-name: preferred_username
+      # Users are keyed by the token's sub. Users created before V17 are stored
+      # under this claim until their first request moves them to their sub.
+      legacy-user-claim: preferred_username
       audience: ${AUTH0_AUDIENCE}
       # Set by the post-login action in infra/auth0.tf (one flat claim whose
       # name contains dots, hence the one-element list).

@@ -27,6 +27,14 @@ class JwtClaimPropertiesBindingTest {
         assertThat(bind("application-prod.yml").rolesClaim()).containsExactly("https://ricash.app/roles");
     }
 
+    @Test
+    void bothEnvironments_linkPreV17UsersByPreferredUsername() throws IOException {
+        // The claim the API keyed users by before V17, which the Auth0 action
+        // and Keycloak both set; a wrong name would strand those users.
+        assertThat(bind("application.yml").legacyUserClaim()).isEqualTo("preferred_username");
+        assertThat(bind("application-prod.yml").legacyUserClaim()).isEqualTo("preferred_username");
+    }
+
     private static JwtClaimProperties bind(String file) throws IOException {
         final var sources = new YamlPropertySourceLoader().load(file, new ClassPathResource(file));
         return new Binder(ConfigurationPropertySources.from(sources))

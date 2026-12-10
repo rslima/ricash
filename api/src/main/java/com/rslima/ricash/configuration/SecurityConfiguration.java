@@ -109,7 +109,9 @@ public class SecurityConfiguration {
     @Bean
     public Converter<Jwt, AbstractAuthenticationToken> jwtConverter() {
         JwtAuthenticationConverter jwtAuthenticationConverter = new JwtAuthenticationConverter();
-        jwtAuthenticationConverter.setPrincipalClaimName(jwtClaimProperties.principalClaimName());
+        // The user id is the identity provider's stable subject, never an
+        // email that can change.
+        jwtAuthenticationConverter.setPrincipalClaimName(JwtClaimNames.SUB);
         // Roles come from the identity provider's token, never the database
         // (the role tables were dropped in V10). Scopes are not mapped.
         jwtAuthenticationConverter.setJwtGrantedAuthoritiesConverter(

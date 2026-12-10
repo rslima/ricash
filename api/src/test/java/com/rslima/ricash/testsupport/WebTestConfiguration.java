@@ -4,6 +4,8 @@ import com.rslima.ricash.configuration.CorsProperties;
 import com.rslima.ricash.configuration.JwtClaimProperties;
 import com.rslima.ricash.configuration.JwtRolesConverter;
 import com.rslima.ricash.ledgers.DateRanges;
+import com.rslima.ricash.users.LegacyUserLinker;
+import com.rslima.ricash.users.UserRepository;
 import com.rslima.ricash.web.AuthenticatedUser;
 import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
@@ -43,16 +45,25 @@ public class WebTestConfiguration {
         return new JwtClaimProperties("preferred_username", "", ROLES_CLAIM);
     }
 
+    /**
+     * For the interceptor web/WebConfiguration registers. {@link #jwtFor}
+     * tokens carry the same subject and preferred_username, so it never
+     * reaches the repository.
+     */
+    @Bean
+    LegacyUserLinker legacyUserLinker() {
+        return new LegacyUserLinker(mock(UserRepository.class));
+    }
+
     @Bean
     CorsProperties corsProperties() {
         return new CorsProperties(List.of("http://localhost:5173"));
     }
 
     /**
-     * MockMvc post-processor authenticating the request as the given user.
-     * Sets both the subject and the preferred_username claim so
-     * JwtAuthenticationToken.getName() resolves to userId regardless of which
-     * one the converter reads.
+     * MockMvc post-processor authenticating the request as the given user: the
+     * subject is the user id. preferred_username carries the same value, so
+     * the pre-V17 user link has nothing to move.
      */
     public static SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor jwtFor(String userId) {
         return jwt().jwt(builder -> builder.subject(userId).claim("preferred_username", userId));

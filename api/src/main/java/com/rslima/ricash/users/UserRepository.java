@@ -9,4 +9,13 @@ public interface UserRepository {
 
     /** Creates the user unless a row with that id already exists. */
     void createIfAbsent(String id);
+
+    /**
+     * Renames the user {@code legacyId} to {@code subject}; their ledgers and
+     * manual exchange rates follow (ON UPDATE CASCADE). Does nothing when no
+     * user {@code legacyId} exists or a user {@code subject} already does.
+     *
+     * @return the number of users renamed (0 or 1)
+     */
+    int relink(String legacyId, String subject);
 }
