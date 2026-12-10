@@ -21,6 +21,10 @@ class ApiClient {
     this.accessToken = token
   }
 
+  hasAccessToken(): boolean {
+    return this.accessToken !== null
+  }
+
   private buildUrl(endpoint: string, params?: QueryParams): string {
     // A relative base (e.g. "/api/v1" via the dev proxy) needs an origin to
     // resolve against; for an absolute base the second arg is ignored.

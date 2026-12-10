@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 import { RouteErrorBoundary } from "./RouteErrorBoundary"
+import { reportClientError } from "@/lib/error-reporting"
+
+vi.mock("@/lib/error-reporting", () => ({ reportClientError: vi.fn() }))
 
 function Boom(): never {
   throw new Error("render failed")
@@ -35,6 +38,16 @@ describe("RouteErrorBoundary", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong")
     expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument()
+  })
+
+  it("reports the failure to the backend", () => {
+    render(
+      <RouteErrorBoundary resetKey="/a">
+        <Boom />
+      </RouteErrorBoundary>
+    )
+
+    expect(reportClientError).toHaveBeenCalledWith("RENDER", expect.objectContaining({ message: "render failed" }))
   })
 
   it("recovers when the user navigates to another route", () => {

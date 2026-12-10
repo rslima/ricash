@@ -58,6 +58,14 @@ class OpenTelemetryLogExportTest {
     }
 
     @Test
+    void exportsKeyValuePairsAsAttributes() {
+        log.atWarn().addKeyValue("stack", "TypeError: boom").log("Client error");
+
+        assertThat(exported.getFinishedLogRecordItems()).singleElement().satisfies(record ->
+                assertThat(record.getAttributes().get(AttributeKey.stringKey("stack"))).isEqualTo("TypeError: boom"));
+    }
+
+    @Test
     void stopsExportingOnceDestroyed() {
         logExport.destroy();
 

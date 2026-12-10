@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CHUNK_RELOAD_WINDOW_MS, installChunkReloadHandler } from "./chunk-reload"
+import { reportClientError } from "@/lib/error-reporting"
+
+vi.mock("@/lib/error-reporting", () => ({ reportClientError: vi.fn() }))
 
 // A fresh event target per test, so handlers don't pile up on the real window.
 function fakeWindow() {
   return Object.assign(new EventTarget(), { sessionStorage: window.sessionStorage }) as unknown as Window
 }
 
-function preloadError(target: Window) {
-  const event = new Event("vite:preloadError", { cancelable: true })
+function preloadError(target: Window, payload: unknown = new Error("chunk missing")) {
+  const event = Object.assign(new Event("vite:preloadError", { cancelable: true }), { payload })
   target.dispatchEvent(event)
   return event
 }
@@ -32,6 +35,8 @@ describe("installChunkReloadHandler", () => {
 
     expect(reload).toHaveBeenCalledTimes(1)
     expect(event.defaultPrevented).toBe(true)
+    // The usual stale tab after a deploy: the reload fixes it.
+    expect(reportClientError).not.toHaveBeenCalled()
   })
 
   it("lets a repeated failure reach the error boundary instead of looping", () => {
@@ -46,6 +51,7 @@ describe("installChunkReloadHandler", () => {
 
     expect(reload).toHaveBeenCalledTimes(1)
     expect(second.defaultPrevented).toBe(false)
+    expect(reportClientError).toHaveBeenCalledWith("CHUNK_LOAD", expect.objectContaining({ message: "chunk missing" }))
   })
 
   it("reloads again for a later deploy", () => {
