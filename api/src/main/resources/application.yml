@@ -50,6 +50,12 @@ management:
     resource-attributes:
       "[service.name]": ricash-api
       "[deployment.environment.name]": development
+      # One per process: the old and new containers of a deploy, alive
+      # together for a minute, then write separate series (Grafana's
+      # `instance` label) instead of interleaving one, which made counters
+      # jump and fed increase() phantom increments. The container's hostname
+      # where it is exported (App Platform), a random UUID elsewhere.
+      "[service.instance.id]": ${HOSTNAME:${random.uuid}}
     tracing:
       export:
         otlp:

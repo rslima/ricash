@@ -24,6 +24,7 @@ import org.springframework.web.client.RestClient;
 
 import java.net.SocketTimeoutException;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import static com.rslima.ricash.testsupport.WebTestConfiguration.jwtFor;
@@ -111,6 +112,21 @@ class TelemetryTracingTest {
         jdbcClient.sql("SELECT 1").query(Integer.class).single();
 
         assertThat(exported()).isEmpty();
+    }
+
+    @Test
+    void exportedTelemetryNamesItsProcess() throws Exception {
+        mockMvc.perform(get("/v1/ledgers/no-such-ledger/accounts").with(jwtFor("telemetry-user")))
+                .andExpect(status().isNotFound());
+
+        var instance = single(exported(), SpanKind.SERVER).getResource()
+                .getAttribute(AttributeKey.stringKey("service.instance.id"));
+        var hostname = System.getenv("HOSTNAME");
+        if (hostname != null) {
+            assertThat(instance).isEqualTo(hostname);
+        } else {
+            assertThat(UUID.fromString(instance)).isNotNull();
+        }
     }
 
     @Test
