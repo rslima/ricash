@@ -499,6 +499,10 @@
     "allocated": "Alocado",
     "spent": "Gasto",
     "received": "Recebido",
+    "left": "{{amount}} restantes",
+    "over": "{{amount}} acima",
+    "toReceive": "faltam {{amount}}",
+    "aboveTarget": "{{amount}} acima da meta",
     "available": "Disponível",
     "progress": "Progresso",
     "months": {
