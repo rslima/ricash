@@ -1,8 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# Multi-stage build for the Ricash Spring Boot API (Java 25 / Spring Boot 4.0.x).
-# Replaces `mvn spring-boot:build-image`, which currently fails on Docker 29.x
-# while uploading the application layers to the buildpack creator container.
+# Multi-stage build for the Ricash Spring Boot API (Java 25), an alternative to
+# the buildpack image production runs (`./mvnw spring-boot:build-image`).
 
 ############################
 # Stage 1 — build the jar

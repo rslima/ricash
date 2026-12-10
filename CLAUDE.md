@@ -78,7 +78,12 @@ cd api
 # Build
 ./mvnw clean package
 
-# Build Docker image (multi-stage Dockerfile; spring-boot:build-image fails on Docker 29.x)
+# Build the production image: Paketo buildpacks, tagged rslima/ricash (pom.xml imageName).
+# Production runs it retagged registry.digitalocean.com/ricash/ricash-api:latest; pushing
+# that tag triggers the App Platform deploy
+./mvnw spring-boot:build-image
+
+# Alternative image from the multi-stage Dockerfile (not what production runs)
 docker build -t ricash-api .
 ```
 
