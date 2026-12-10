@@ -73,6 +73,16 @@ resource "digitalocean_app" "ricash" {
         }
       }
 
+      # The JVM cannot see App Platform's memory limit (it sized its heap as if
+      # it had about 64 TiB), so tell it the instance's RAM: half for the heap,
+      # the rest for metaspace, code cache, thread stacks and GC. Without it
+      # the platform kills the container before the JVM collects harder, and
+      # the Grafana heap alert measures against a meaningless maximum. Change
+      # MaxRAM with instance_size_slug.
+      env {
+        key   = "JAVA_TOOL_OPTIONS"
+        value = "-XX:MaxRAM=512m -XX:MaxRAMPercentage=50"
+      }
       env {
         key   = "SPRING_PROFILES_ACTIVE"
         value = "prod"

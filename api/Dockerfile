@@ -50,6 +50,7 @@ USER spring:spring
 EXPOSE 8080
 
 # The thin app.jar declares Main-Class and a relative Class-Path (lib/*), so a
-# plain `java -jar` is all that is needed. Pass JVM flags via JAVA_TOOL_OPTIONS
-# (e.g. -e JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75").
+# plain `java -jar` is all that is needed. Pass JVM flags via JAVA_TOOL_OPTIONS;
+# production sets the heap there (infra/app.tf), since App Platform hides the
+# container's memory limit from the JVM.
 ENTRYPOINT ["java", "-jar", "app.jar"]
