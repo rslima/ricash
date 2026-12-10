@@ -140,7 +140,7 @@ Services start automatically with `spring-boot:run` via spring-boot-docker-compo
 ## Security & Authentication
 - All endpoints except GET /index.html, GET /actuator/health and the GET /actuator/health/liveness|readiness probes require authentication. Liveness ignores the database; `infra/app.tf` still health-checks `/actuator/health`, which includes it
 - 401s are logged at INFO with the failed check (missing, expired or malformed token, issuer/audience mismatch), never the token: `SecurityConfiguration.authenticationEntryPoint` wraps the resource server's own entry point
-- Dev JWTs issued by Keycloak (issuer: http://localhost:9180/realms/Ricash); prod uses Auth0 with audience validation (`application-prod.yml`)
+- Dev JWTs issued by Keycloak (issuer: http://localhost:9180/realms/Ricash); prod uses Auth0 with audience validation (`application-prod.yml`). The Auth0 post-login action (`infra/auth0.tf`) sets `preferred_username` to the username or email, and denies a login whose email is unverified: the API knows users by that claim, so a password sign-up with someone else's address would otherwise become them. Terraform does not manage the tenant's connections or their sign-up settings
 - Stateless session management (no server-side sessions)
 - Offline/PWA: no API data outlives sign-out: the service worker precaches only the app shell and never caches API responses (Workbox keys by URL, not by the `Authorization` header). `frontend/src/lib/purge-api-cache.ts` deletes the `api-cache` older builds left on devices
 - Controllers obtain the user id via the injected `web/AuthenticatedUser` (`authenticatedUser.userId(principal)`) (JWT principal claim `preferred_username`)
@@ -169,7 +169,7 @@ Services start automatically with `spring-boot:run` via spring-boot-docker-compo
 - The production API connects to Postgres as the cluster admin `doadmin`, which owns every table in the `ricash` database; the least-privilege `ricash` user Terraform also manages is unused. Switching means `REASSIGN OWNED BY doadmin TO ricash` (run as `doadmin` in the `ricash` database) and pointing `DATABASE_USERNAME`/`DATABASE_PASSWORD` in `infra/app.tf` at `digitalocean_database_user.ricash`
 - Production deploys are deliberately manual. The CI `deploy` jobs are gated on `refs/heads/main`, a branch that does not exist, so they never run. Do not "fix" the gate
 - Transaction-list pagination links render unset optional filters as a URI template (`...{&description,year,month}`, `meta.isTemplated: true`), pinned by `PaginationLinksGoldenTest`. Expanding them (`Link.expand()` in `PagedModels`) would be a deliberate contract change
-- Users are keyed by the `preferred_username` claim, which OIDC says is mutable and not guaranteed unique; `sub` is the stable identifier. Switching means migrating `users.id` and the `ledgers.user_id` references
+- Users are keyed by the `preferred_username` claim, which OIDC says is mutable and not guaranteed unique; `sub` is the stable identifier. The Auth0 action's verified-email check closes the sign-up-as-someone-else hole, but a changed email still orphans the old user's ledgers. Switching means migrating `users.id` and the `ledgers.user_id` references
 - The frontend account form does not uppercase the currency it sends (the transaction, exchange-rate and instrument forms do), so a lowercase code there gets a 400 from `@CurrencyCode`
 
 ## Envelope rollover semantics
