@@ -25,7 +25,8 @@ export function installChunkReloadHandler(
       return
     }
     target.sessionStorage.setItem(RELOADED_AT_KEY, String(Date.now()))
-    // Suppresses the import error while the page reloads.
+    // Vite then resolves the import with undefined instead of rejecting it;
+    // lib/lazy-page keeps such a route suspended until the reload lands.
     event.preventDefault()
     reload()
   })
