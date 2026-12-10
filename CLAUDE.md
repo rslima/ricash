@@ -171,7 +171,6 @@ Services start automatically with `spring-boot:run` via spring-boot-docker-compo
 - Transaction-list pagination links render unset optional filters as a URI template (`...{&description,year,month}`, `meta.isTemplated: true`), pinned by `PaginationLinksGoldenTest`. Expanding them (`Link.expand()` in `PagedModels`) would be a deliberate contract change
 - One user per sign-in method: someone who signs in with Google and with email + password (same email) has two separate accounts, and after V17 their old data went to whichever they used first. Auth0 account linking would merge them; not done
 - Pre-V17 users who never sign in again keep their email-keyed row; the linker stays until no such rows remain
-- The frontend account form does not uppercase the currency it sends (the transaction, exchange-rate and instrument forms do), so a lowercase code there gets a 400 from `@CurrencyCode`
 
 ## Envelope rollover semantics
 Budget balances are computed from one activity query (`EnvelopeAllocationRepository.findMonthlyActivityBy*`) folded in `EnvelopeServiceBean`. The semantics are pinned by `EnvelopeRolloverGoldenTest` — clamp-at-zero carry, gap months break the chain, spend-only months keep it alive, 2020-01 floor. Do not change those numbers without deciding so deliberately.

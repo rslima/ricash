@@ -217,7 +217,8 @@ describe("Accounts", () => {
       // Fill form
       await user.type(screen.getByLabelText("Name"), "Checking Account")
       await user.clear(screen.getByLabelText("Currency"))
-      await user.type(screen.getByLabelText("Currency"), "USD")
+      // Typed in lowercase: the API accepts only uppercase codes (@CurrencyCode).
+      await user.type(screen.getByLabelText("Currency"), "usd")
 
       // Submit
       await user.click(screen.getByRole("button", { name: /create account/i }))
