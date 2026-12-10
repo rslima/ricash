@@ -97,18 +97,19 @@ resource "digitalocean_app" "ricash" {
         value = "jdbc:postgresql://${digitalocean_database_cluster.ricash.host}:${digitalocean_database_cluster.ricash.port}/${digitalocean_database_db.ricash.name}?sslmode=require"
         type  = "SECRET"
       }
-      # The cluster's admin user (doadmin): it owns every table in the ricash
-      # database, so the least-privilege ricash user gets "permission denied".
-      # Moving the API to that user needs the tables reassigned first (see
-      # CLAUDE.md, Known Follow-ups).
+      # The ricash user, not the cluster's admin (doadmin): it owns the ricash
+      # database's tables and functions and may create tables in its public
+      # schema (Flyway runs as it), but owns no database and cannot create
+      # roles or databases. The ownership was moved by hand once; see
+      # CLAUDE.md, Production database.
       env {
         key   = "DATABASE_USERNAME"
-        value = digitalocean_database_cluster.ricash.user
+        value = digitalocean_database_user.ricash.name
         type  = "SECRET"
       }
       env {
         key   = "DATABASE_PASSWORD"
-        value = digitalocean_database_cluster.ricash.password
+        value = digitalocean_database_user.ricash.password
         type  = "SECRET"
       }
       env {
