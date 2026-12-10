@@ -45,6 +45,9 @@ public class OpenTelemetryLogExport implements InitializingBean, DisposableBean 
         appender.setContext(context);
         appender.setOpenTelemetry(openTelemetry);
         appender.setMdcAttributesIncluded(MDC_KEYS);
+        // SLF4J key-value pairs (e.g. a client error's stack) become attributes,
+        // as they become fields in the prod JSON log.
+        appender.setCaptureKeyValuePairAttributes(true);
         appender.start();
         root(context).addAppender(appender);
     }

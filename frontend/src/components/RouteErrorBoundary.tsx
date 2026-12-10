@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react"
 import { Translation } from "react-i18next"
 import { AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { reportClientError } from "@/lib/error-reporting"
 
 interface RouteErrorBoundaryProps {
   children: ReactNode
@@ -34,6 +35,7 @@ export class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, Route
     // Keep the component stack in production logs; React's own report only
     // names the boundary.
     console.error("Route render failed", error, info.componentStack)
+    reportClientError("RENDER", error)
   }
 
   render() {

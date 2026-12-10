@@ -1,6 +1,7 @@
 import { UserManager, OidcClient, WebStorageStateStore } from "oidc-client-ts"
 import { isNativePlatform } from "@/lib/capacitor"
 import { NativeStorage } from "@/lib/native-storage"
+import { reportClientError } from "@/lib/error-reporting"
 
 const AUTH_AUTHORITY = import.meta.env.VITE_AUTH_AUTHORITY || "http://localhost:9180/realms/Ricash"
 const AUTH_CLIENT_ID = import.meta.env.VITE_AUTH_CLIENT_ID || "ricash-frontend"
@@ -49,10 +50,11 @@ const oidcConfig = {
 export const userManager = new UserManager(oidcConfig)
 export const oidcClient = new OidcClient(oidcConfig)
 
-// Renew failures surface in every build; 401s that follow are handled by
-// lib/session-recovery.
+// Renew failures surface in every build and are reported while the current
+// token still works; 401s that follow are handled by lib/session-recovery.
 userManager.events.addSilentRenewError((error) => {
   console.error("Silent renew error:", error)
+  reportClientError("AUTH", error)
 })
 
 // Token lifecycle tracing, dev builds only: it prints the user's name/email.
