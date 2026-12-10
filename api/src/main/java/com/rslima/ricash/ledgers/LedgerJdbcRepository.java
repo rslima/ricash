@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -120,6 +121,36 @@ public class LedgerJdbcRepository implements LedgerRepository {
                 .param("slug", slug)
                 .query(Long.class)
                 .single() > 0;
+    }
+
+    @Override
+    public List<String> findIdsByUser(String userId) {
+        return jdbcClient.sql(sqlFiles.load("ledgers/find-ids-by-user.sql"))
+                .param("userId", userId)
+                .query(String.class)
+                .list();
+    }
+
+    @Override
+    public void deleteAll(Collection<String> ledgerIds) {
+        if (ledgerIds.isEmpty()) {
+            return;
+        }
+        // Foreign-key order: every row goes before the rows it references.
+        final var statements = List.of(
+                sqlFiles.load("ledgers/delete-transaction-entries.sql"),
+                sqlFiles.load("ledgers/delete-transactions.sql"),
+                sqlFiles.load("ledgers/delete-envelope-allocations.sql"),
+                sqlFiles.load("ledgers/delete-envelope-account-mappings.sql"),
+                sqlFiles.load("ledgers/delete-envelopes.sql"),
+                sqlFiles.load("ledgers/delete-instruments.sql"),
+                sqlFiles.load("ledgers/delete-accounts.sql"),
+                sqlFiles.load("ledgers/delete.sql"));
+        for (final var statement : statements) {
+            jdbcClient.sql(statement)
+                    .param("ledgerIds", ledgerIds)
+                    .update();
+        }
     }
 
     private static Ledger toLedger(DBLedger dbLedger, List<Account> accountForest) {

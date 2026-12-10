@@ -30,7 +30,9 @@
     "none": "None",
     "expand": "Expand",
     "collapse": "Collapse",
-    "clear": "Clear"
+    "clear": "Clear",
+    "typeToConfirm": "Type {{phrase}} to confirm",
+    "deleting": "Deleting..."
   },
   "app": {
     "tagline": "Personal Finance Manager"
@@ -134,11 +136,11 @@
     "noLedgers": "No ledgers yet",
     "noLedgersDescription": "Create your first ledger to start tracking your finances",
     "deleteLedger": "Delete Ledger",
-    "confirmDelete": "Are you sure you want to delete this ledger?",
     "creating": "Creating...",
     "saving": "Saving...",
     "viewAccounts": "View Accounts",
-    "viewTransactions": "View Transactions"
+    "viewTransactions": "View Transactions",
+    "deleteDescription": "This permanently deletes {{name}} with all its accounts, transactions, envelopes and budgets, instruments and prices. It can't be undone. To keep a copy, export its transactions first."
   },
   "copyFromLedger": {
     "button": "Copy from Ledger",
@@ -339,7 +341,11 @@
     "themeDark": "Dark",
     "themeSystem": "System",
     "notSignedIn": "Not signed in",
-    "signInToView": "Sign in to view your settings"
+    "signInToView": "Sign in to view your settings",
+    "deleteAccount": "Delete account",
+    "deleteAccountDescription": "Permanently delete this account: every ledger with everything in it, your manual exchange rates, and the sign-in you are using now. Signing in another way (for example Google instead of email and password) is a separate account, which this does not touch. This can't be undone.",
+    "deleteAccountConfirmDescription": "Every ledger, your manual exchange rates and this sign-in will be deleted, and you will be signed out. This can't be undone.",
+    "deleteAccountPhrase": "DELETE"
   },
   "instruments": {
     "title": "Instruments",

@@ -1,11 +1,12 @@
 import { describe, it, expect, vi } from "vitest"
-import { getCurrentUser } from "./currentUser"
+import { deleteCurrentUser, getCurrentUser } from "./currentUser"
 import { apiClient } from "./client"
 import type { CurrentUserResource, JsonApiResponse } from "./types"
 
 vi.mock("./client", () => ({
   apiClient: {
     get: vi.fn(),
+    delete: vi.fn(),
   },
 }))
 
@@ -20,5 +21,15 @@ describe("getCurrentUser", () => {
 
     expect(apiClient.get).toHaveBeenCalledWith("/me")
     expect(result.data.attributes.admin).toBe(true)
+  })
+})
+
+describe("deleteCurrentUser", () => {
+  it("deletes the signed-in user's account", async () => {
+    vi.mocked(apiClient.delete).mockResolvedValueOnce(undefined)
+
+    await deleteCurrentUser()
+
+    expect(apiClient.delete).toHaveBeenCalledWith("/me")
   })
 })

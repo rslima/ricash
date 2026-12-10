@@ -36,6 +36,13 @@ public class UserJdbcRepository implements UserRepository {
     }
 
     @Override
+    public void delete(String id) {
+        jdbcClient.sql(sqlFiles.load("users/delete.sql"))
+                .param("id", id)
+                .update();
+    }
+
+    @Override
     public void createIfAbsent(String id) {
         jdbcClient.sql(sqlFiles.load("users/create-if-absent.sql"))
                 .param("id", id)

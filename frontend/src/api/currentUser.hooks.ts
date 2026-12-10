@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { currentUserKeys } from "./queryKeys"
-import { getCurrentUser } from "./currentUser"
+import { deleteCurrentUser, getCurrentUser } from "./currentUser"
 
 export function useCurrentUser(enabled = true) {
   return useQuery({
@@ -17,4 +17,12 @@ export function useCurrentUser(enabled = true) {
  */
 export function useIsAdmin(enabled = true): boolean {
   return useCurrentUser(enabled).data?.data.attributes.admin === true
+}
+
+/**
+ * Deletes the signed-in user's account. The caller signs out on success, which
+ * also clears the cache, so nothing here invalidates.
+ */
+export function useDeleteCurrentUser() {
+  return useMutation({ mutationFn: () => deleteCurrentUser() })
 }

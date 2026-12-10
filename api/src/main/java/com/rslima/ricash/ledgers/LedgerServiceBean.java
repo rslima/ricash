@@ -27,6 +27,7 @@ public class LedgerServiceBean implements LedgerService {
     private final AccountService accountService;
     private final EnvelopeService envelopeService;
     private final InstrumentService instrumentService;
+    private final LedgerAccess ledgerAccess;
     private final Clock clock;
 
     @Override
@@ -101,5 +102,21 @@ public class LedgerServiceBean implements LedgerService {
         final var updated = ledgerRepository.update(userId, slug, request.name(), request.description());
         log.info("Updated ledger {}", slug);
         return updated;
+    }
+
+    @Override
+    @Transactional
+    public void delete(String userId, String slug) {
+        final var ledger = ledgerAccess.requireLedger(userId, slug);
+        ledgerRepository.deleteAll(List.of(ledger.id()));
+        log.info("Deleted ledger {}", slug);
+    }
+
+    @Override
+    @Transactional
+    public int deleteAllOwnedBy(String userId) {
+        final var ledgerIds = ledgerRepository.findIdsByUser(userId);
+        ledgerRepository.deleteAll(ledgerIds);
+        return ledgerIds.size();
     }
 }

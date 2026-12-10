@@ -143,7 +143,8 @@ All endpoints require a bearer JWT except `GET /index.html` and `GET /actuator/h
 
 | Resource | Base path |
 |----------|-----------|
-| Ledgers | `/v1/ledgers`, `/v1/ledgers/{slug}` |
+| Current user | `/v1/me` (`GET`: id and admin flag; `DELETE`: deletes the account, its ledgers, manual rates and Auth0 identity) |
+| Ledgers | `/v1/ledgers`, `/v1/ledgers/{slug}` (`DELETE` removes the ledger and everything in it) |
 | Accounts | `/v1/ledgers/{ledgerSlug}/accounts` (+ `/balance-summary`) |
 | Transactions | `/v1/ledgers/{ledgerSlug}/transactions` (+ `/descriptions`, `/templates`, `/export`, `/monthly-report`, `/monthly-expense-breakdown`, `/monthly-income-breakdown`, `/category-transactions`) |
 | Envelopes | `/v1/ledgers/{ledgerSlug}/envelopes` (+ `/{id}/allocations`, `/{id}/balance`, `/{id}/accounts`) |
@@ -159,7 +160,7 @@ List endpoints paginate with `page[number]` and `page[size]` (default size 20). 
 
 - **Backend layering**: Controller → Service interface + `*ServiceBean` → Repository interface + `*JdbcRepository` using `JdbcClient` with SQL text blocks. Beans are wired manually in `LedgerConfiguration` and `UserConfiguration` rather than with stereotypes.
 - **Data integrity**: balances and monthly summaries are rollup tables maintained by database triggers, so every mutating service method runs in a transaction.
-- **Users**: a user record is just an id, the JWT `sub` claim (each sign-in method is its own user), created lazily on first ledger creation or manual exchange rate. Users created before the switch, keyed by `preferred_username`, move to their `sub` on their first request. Roles come from the identity provider's token; the only one checked is `admin`, which unlocks the on-demand provider fetches (exchange rates and instrument prices) and deleting a shared provider rate.
+- **Users**: a user record is just an id, the JWT `sub` claim (each sign-in method is its own user), created lazily on first ledger creation or manual exchange rate. Users created before the switch, keyed by `preferred_username`, move to their `sub` on their first request. Deleting an account removes everything Ricash stores for that user and their Auth0 identity, all or nothing. Roles come from the identity provider's token; the only one checked is `admin`, which unlocks the on-demand provider fetches (exchange rates and instrument prices) and deleting a shared provider rate.
 - **Scheduling**: two daily jobs, instrument prices at 06:30 and exchange rates at 18:00 (America/Sao_Paulo), each toggled by `ricash.instrument-prices.refresh-enabled` and `ricash.exchange-rates.refresh-enabled`. Both are off in tests.
 - **Frontend**: pages under `src/pages`, API clients under `src/api`, TanStack Query for server state, `react-oidc-context` for login, React Router 8, i18next for translations. `docs/frontend-walkthrough.md` is a guided tour of the code.
 - **Testing**: Mockito unit tests for services and mappers, `@SpringBootTest` with Testcontainers for integration tests, `@WebMvcTest` slices for controllers. Frontend pages have Vitest + Testing Library specs next to them.

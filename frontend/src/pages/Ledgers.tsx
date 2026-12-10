@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { TableSkeleton } from "@/components/ui/table-skeleton"
 import { Input } from "@/components/ui/input"
 import { CurrencyInput } from "@/components/CurrencyInput"
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -63,6 +64,7 @@ export function Ledgers() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [editingLedger, setEditingLedger] = useState<LedgerResource | null>(null)
+  const [deletingLedger, setDeletingLedger] = useState<LedgerResource | null>(null)
   const [formData, setFormData] = useState(EMPTY_CREATE_FORM)
   // What to copy from copyFromLedgerId; everything unless unticked.
   const [copyParts, setCopyParts] = useState<Set<CopyPart>>(() => new Set(COPY_PARTS))
@@ -81,10 +83,10 @@ export function Ledgers() {
   // Surface fetch failures as a toast (mutations report their own errors inline).
   useQueryErrorToast({ isLoading, isError, error })
 
-  const handleDelete = (slug: string) => {
-    if (!confirm(t("ledgers.confirmDelete"))) return
-
-    deleteLedgerMutation.mutate(slug, {
+  const handleDelete = () => {
+    if (!deletingLedger) return
+    deleteLedgerMutation.mutate(deletingLedger.attributes.slug, {
+      onSuccess: () => setDeletingLedger(null),
       onError: (err) => handleError(err, "deleteFailed"),
     })
   }
@@ -368,7 +370,7 @@ export function Ledgers() {
                           {t("common.edit")}
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          onClick={() => handleDelete(ledger.attributes.slug)}
+                          onClick={() => setDeletingLedger(ledger)}
                           className="text-destructive"
                         >
                           <Trash2 className="mr-2 h-4 w-4" />
@@ -427,7 +429,7 @@ export function Ledgers() {
                             {t("common.edit")}
                           </DropdownMenuItem>
                           <DropdownMenuItem
-                            onClick={() => handleDelete(ledger.attributes.slug)}
+                            onClick={() => setDeletingLedger(ledger)}
                             className="text-destructive"
                           >
                             <Trash2 className="mr-2 h-4 w-4" />
@@ -456,6 +458,18 @@ export function Ledgers() {
           )}
         </CardContent>
       </Card>
+
+      <ConfirmDeleteDialog
+        open={deletingLedger !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeletingLedger(null)
+        }}
+        title={t("ledgers.deleteLedger")}
+        description={t("ledgers.deleteDescription", { name: deletingLedger?.attributes.name ?? "" })}
+        phrase={deletingLedger?.attributes.name ?? ""}
+        onConfirm={handleDelete}
+        pending={deleteLedgerMutation.isPending}
+      />
     </div>
   )
 }

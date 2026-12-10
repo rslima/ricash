@@ -134,3 +134,9 @@ ricash:
     api-token: ${EODHD_API_TOKEN:}
   exchange-rates:
     api-token: ${EODHD_API_TOKEN:}
+  # The Auth0 Management API client that deletes a user's sign-in when they
+  # delete their account. Blank here (Keycloak): the identity is kept.
+  identity-provider:
+    management-base-url: ""
+    management-client-id: ""
+    management-client-secret: ""

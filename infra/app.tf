@@ -136,6 +136,17 @@ resource "digitalocean_app" "ricash" {
         key   = "AUTH0_AUDIENCE"
         value = var.auth0_api_audience
       }
+      # Deletes a user's Auth0 identity with their account (auth0.tf,
+      # ricash_api_management). The API refuses to start without these.
+      env {
+        key   = "AUTH0_MANAGEMENT_CLIENT_ID"
+        value = auth0_client.ricash_api_management.client_id
+      }
+      env {
+        key   = "AUTH0_MANAGEMENT_CLIENT_SECRET"
+        value = auth0_client_credentials.ricash_api_management.client_secret
+        type  = "SECRET"
+      }
       env {
         key   = "CORS_ALLOWED_ORIGINS"
         value = "https://${var.app_domain}"

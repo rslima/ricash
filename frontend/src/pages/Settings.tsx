@@ -11,7 +11,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { SignInRequired } from "@/components/SignInRequired"
+import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog"
+import { useDeleteCurrentUser } from "@/api/currentUser.hooks"
+import { useErrorHandler } from "@/hooks/use-error-handler"
 import { useAuth } from "@/contexts/AuthContext"
 import { useTheme } from "@/contexts/ThemeContext"
 import { languages, changeLanguage } from "@/i18n"
@@ -20,6 +25,21 @@ export function Settings() {
   const { t, i18n } = useTranslation()
   const { user, isAuthenticated, logout } = useAuth()
   const { theme, setTheme } = useTheme()
+  const queryClient = useQueryClient()
+  const handleError = useErrorHandler()
+  const deleteAccountMutation = useDeleteCurrentUser()
+  const [isDeleteAccountOpen, setIsDeleteAccountOpen] = useState(false)
+
+  const handleDeleteAccount = () => {
+    deleteAccountMutation.mutate(undefined, {
+      onSuccess: () => {
+        // The account is gone: drop everything cached for it, then end the session.
+        queryClient.clear()
+        logout()
+      },
+      onError: (err) => handleError(err, "deleteFailed"),
+    })
+  }
 
   if (!isAuthenticated) {
     return <SignInRequired description={t("settings.signInToView")} />
@@ -118,6 +138,28 @@ export function Settings() {
           </div>
         </CardContent>
       </Card>
+
+      <Card className="border-destructive/50">
+        <CardHeader>
+          <CardTitle>{t("settings.deleteAccount")}</CardTitle>
+          <CardDescription>{t("settings.deleteAccountDescription")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button variant="destructive" onClick={() => setIsDeleteAccountOpen(true)}>
+            {t("settings.deleteAccount")}
+          </Button>
+        </CardContent>
+      </Card>
+
+      <ConfirmDeleteDialog
+        open={isDeleteAccountOpen}
+        onOpenChange={setIsDeleteAccountOpen}
+        title={t("settings.deleteAccount")}
+        description={t("settings.deleteAccountConfirmDescription")}
+        phrase={user?.email ?? user?.username ?? t("settings.deleteAccountPhrase")}
+        onConfirm={handleDeleteAccount}
+        pending={deleteAccountMutation.isPending}
+      />
     </div>
   )
 }

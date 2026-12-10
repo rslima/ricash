@@ -238,5 +238,44 @@ describe("Ledgers", () => {
       expect(screen.getByText("USD")).toBeInTheDocument()
       expect(screen.getByText("EUR")).toBeInTheDocument()
     })
+
+    async function openDeleteDialog() {
+      const user = userEvent.setup()
+      vi.mocked(ledgersApi.getLedgers).mockResolvedValue({ data: [mockLedger] })
+      renderLedgers()
+      await waitFor(() => {
+        expect(screen.getByText("Personal Finance")).toBeInTheDocument()
+      })
+      await user.click(screen.getByRole("button", { name: "Actions" }))
+      await user.click(await screen.findByRole("menuitem", { name: /delete/i }))
+      return user
+    }
+
+    it("deletes a ledger once its name is typed", async () => {
+      vi.mocked(ledgersApi.deleteLedger).mockResolvedValueOnce(undefined)
+      const user = await openDeleteDialog()
+
+      expect(screen.getByText(/permanently deletes Personal Finance/)).toBeInTheDocument()
+      const deleteButton = screen.getByRole("button", { name: "Delete" })
+      expect(deleteButton).toBeDisabled()
+
+      await user.type(screen.getByLabelText("Type Personal Finance to confirm"), "Personal Finance")
+      await user.click(deleteButton)
+
+      await waitFor(() => {
+        expect(ledgersApi.deleteLedger).toHaveBeenCalledWith("personal-finance")
+      })
+    })
+
+    it("deletes nothing when cancelled", async () => {
+      const user = await openDeleteDialog()
+
+      await user.click(screen.getByRole("button", { name: "Cancel" }))
+
+      await waitFor(() => {
+        expect(screen.queryByLabelText("Type Personal Finance to confirm")).not.toBeInTheDocument()
+      })
+      expect(ledgersApi.deleteLedger).not.toHaveBeenCalled()
+    })
   })
 })

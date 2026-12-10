@@ -4,7 +4,8 @@ import { renderHook, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useCreateTransaction, useDeleteTransaction, useUpdateTransaction } from "./transactions.hooks"
 import { useDeleteAccount, useUpdateAccount } from "./accounts.hooks"
-import { accountKeys, instrumentKeys, transactionKeys } from "./queryKeys"
+import { useDeleteLedger } from "./ledgers.hooks"
+import { accountKeys, envelopeKeys, instrumentKeys, ledgerKeys, transactionKeys } from "./queryKeys"
 
 vi.mock("./transactions", () => ({
   createTransaction: vi.fn().mockResolvedValue({}),
@@ -15,6 +16,13 @@ vi.mock("./transactions", () => ({
 vi.mock("./accounts", () => ({
   updateAccount: vi.fn().mockResolvedValue({}),
   deleteAccount: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock("./ledgers", () => ({
+  getLedgers: vi.fn(),
+  createLedger: vi.fn(),
+  updateLedger: vi.fn(),
+  deleteLedger: vi.fn().mockResolvedValue(undefined),
 }))
 
 const LEDGER = "main"
@@ -78,5 +86,28 @@ describe("account mutations", () => {
     expect(accountsStale()).toBe(true)
     expect(transactionsStale()).toBe(true)
     expect(reportStale()).toBe(true)
+  })
+})
+
+describe("ledger deletion", () => {
+  it("drops everything cached for the ledger, keeps other ledgers, and refreshes the list", async () => {
+    const deletedKeys = [
+      accountKeys.balanceSummary(LEDGER),
+      envelopeKeys.budget(LEDGER, 2026, 7),
+      instrumentKeys.portfolio(LEDGER),
+      transactionKeys.list(LEDGER),
+    ]
+    deletedKeys.forEach((key) => queryClient.setQueryData(key, { seeded: true }))
+    const otherLedger = transactionKeys.list("other")
+    queryClient.setQueryData(otherLedger, { seeded: true })
+    const ledgersStale = seed(ledgerKeys.all)
+
+    const { result } = renderHook(useDeleteLedger, { wrapper })
+    result.current.mutate(LEDGER)
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    deletedKeys.forEach((key) => expect(queryClient.getQueryState(key)).toBeUndefined())
+    expect(queryClient.getQueryState(otherLedger)).toBeDefined()
+    expect(ledgersStale()).toBe(true)
   })
 })
