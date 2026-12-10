@@ -225,13 +225,14 @@ public class LedgerConfiguration {
     @Bean
     public ExchangeRateService exchangeRateService(
             ExchangeRateRepository exchangeRateRepository,
+            UserRepository userRepository,
             ExternalExchangeRateService externalExchangeRateService,
             ProviderItemCounter providerItemCounter
     ) {
         // The rate sweep stamps rows with "today" in the zone its cron fires
         // in (see ExchangeRateRefreshScheduler) so rates land on the right
         // calendar date whatever the server timezone is.
-        return new ExchangeRateServiceBean(exchangeRateRepository, externalExchangeRateService,
+        return new ExchangeRateServiceBean(exchangeRateRepository, userRepository, externalExchangeRateService,
                 Clock.system(ZoneId.of("America/Sao_Paulo")), providerItemCounter);
     }
 

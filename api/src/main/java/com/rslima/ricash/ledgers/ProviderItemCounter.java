@@ -52,9 +52,13 @@ public class ProviderItemCounter {
         REFRESHED,
         /** Re-fetch only: the provider's value differs and was saved. */
         CHANGED,
-        /** Re-fetch only: the provider's value matches, or a manual rate replaced the row. */
+        /** Re-fetch only: the provider's value matches, or the row was deleted meanwhile. */
         UNCHANGED,
-        /** Left alone on purpose, e.g. a manual rate entered for today. */
+        /**
+         * Left alone on purpose. No sweep skips items since manual exchange
+         * rates became separate per-user rows; kept so the dashboard's series
+         * stay continuous.
+         */
         SKIPPED,
         /** The provider answered without data for the item. */
         UNAVAILABLE,

@@ -5,6 +5,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -22,7 +23,11 @@ public class DbFixtures {
         this.jdbcClient = jdbcClient;
     }
 
-    /** Deletes all user-scoped rows in FK-safe order. Global exchange_rates rows are left alone. */
+    /**
+     * Deletes all user-scoped rows in FK-safe order. Users' manual exchange
+     * rates go with their user (ON DELETE CASCADE); the shared provider rates
+     * are left alone.
+     */
     public void cleanAll() {
         jdbcClient.sql("DELETE FROM transaction_entries").update();
         jdbcClient.sql("DELETE FROM transactions").update();
@@ -208,6 +213,34 @@ public class DbFixtures {
                 .param("price", new BigDecimal(price))
                 .param("effectiveDate", Date.valueOf(effectiveDate))
                 .param("createdAt", Timestamp.from(Instant.now()))
+                .update();
+    }
+
+    /** A provider rate, shared by every user. */
+    public void insertProviderExchangeRate(String id, String from, String to, String rate, LocalDate effectiveDate) {
+        insertExchangeRate(id, null, from, to, rate, effectiveDate);
+    }
+
+    /** One user's manual rate. */
+    public void insertManualExchangeRate(String id, String userId, String from, String to, String rate,
+                                         LocalDate effectiveDate) {
+        insertExchangeRate(id, userId, from, to, rate, effectiveDate);
+    }
+
+    private void insertExchangeRate(String id, String userId, String from, String to, String rate,
+                                    LocalDate effectiveDate) {
+        jdbcClient.sql("""
+                        INSERT INTO exchange_rates (id, from_currency, to_currency, rate, effective_date, source, created_at, user_id)
+                        VALUES (:id, :from, :to, :rate, :effectiveDate, :source, :createdAt, :userId)
+                        """)
+                .param("id", id)
+                .param("from", from)
+                .param("to", to)
+                .param("rate", new BigDecimal(rate))
+                .param("effectiveDate", Date.valueOf(effectiveDate))
+                .param("source", userId == null ? "EXTERNAL_API" : "MANUAL")
+                .param("createdAt", Timestamp.from(Instant.now()))
+                .param("userId", userId, Types.VARCHAR)
                 .update();
     }
 

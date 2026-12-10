@@ -1,6 +1,7 @@
 package com.rslima.ricash.ledgers.exchangerates;
 
 import com.github.f4b6a3.uuid.UuidCreator;
+import com.rslima.ricash.web.AuthenticatedUser;
 import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
 import jakarta.validation.Valid;
@@ -27,6 +28,7 @@ public class ExchangeRateController {
 
     private final ExchangeRateMapper exchangeRateMapper;
     private final ExchangeRateService exchangeRateService;
+    private final AuthenticatedUser authenticatedUser;
     private final Pages pages;
     private final PagedModels pagedModels;
 
@@ -36,11 +38,12 @@ public class ExchangeRateController {
             JwtAuthenticationToken principal,
             @Valid @RequestBody CreateExchangeRateRequest request) {
 
-        var saved = exchangeRateService.saveManualRate(
+        var saved = exchangeRateService.saveManualRate(authenticatedUser.userId(principal),
                 request.fromCurrency(), request.toCurrency(), request.rate(), request.effectiveDate());
         return toEntityModel(exchangeRateMapper.toResource(saved));
     }
 
+    /** Admin only (a URL rule in SecurityConfiguration): it spends provider quota. */
     @PostMapping("/fetch")
     @ResponseStatus(HttpStatus.CREATED)
     public EntityModel<ExchangeRateResource> fetchExchangeRate(
@@ -60,7 +63,8 @@ public class ExchangeRateController {
 
     /**
      * Re-fetches every stored provider rate from the external provider and
-     * reports how many changed. MANUAL rates are never touched.
+     * reports how many changed. MANUAL rates are never touched. Admin only
+     * (a URL rule in SecurityConfiguration).
      */
     @PostMapping("/refetch")
     public EntityModel<ExchangeRateRefetchResource> refetchStoredRates(JwtAuthenticationToken principal) {
@@ -70,10 +74,10 @@ public class ExchangeRateController {
                 result.pairs(), result.changed(), result.unchanged(), result.unavailable()));
     }
 
-    /** Every directed pair with at least one stored rate, for the chart's pair picker. */
+    /** Every directed pair with at least one rate the caller sees, for the chart's pair picker. */
     @GetMapping("/pairs")
     public CollectionModel<EntityModel<CurrencyPairResource>> listPairs(JwtAuthenticationToken principal) {
-        return CollectionModel.of(exchangeRateService.listPairs().stream()
+        return CollectionModel.of(exchangeRateService.listPairs(authenticatedUser.userId(principal)).stream()
                 .map(CurrencyPairResource::of)
                 .map(EntityModel::of)
                 .toList());
@@ -90,7 +94,7 @@ public class ExchangeRateController {
             @RequestParam(name = "fromCurrency") String fromCurrency,
             @RequestParam(name = "toCurrency") String toCurrency,
             @RequestParam(name = "since", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate since) {
-        return CollectionModel.of(exchangeRateService.history(fromCurrency, toCurrency, since).stream()
+        return CollectionModel.of(exchangeRateService.history(authenticatedUser.userId(principal), fromCurrency, toCurrency, since).stream()
                 .map(exchangeRateMapper::toResource)
                 .map(this::toEntityModel)
                 .toList());
@@ -101,7 +105,7 @@ public class ExchangeRateController {
     public void deleteExchangeRate(
             JwtAuthenticationToken principal,
             @PathVariable String id) {
-        exchangeRateService.deleteRate(id);
+        exchangeRateService.deleteRate(authenticatedUser.userId(principal), authenticatedUser.isAdmin(principal), id);
     }
 
     @GetMapping
@@ -111,7 +115,7 @@ public class ExchangeRateController {
             @RequestParam(name = "page[size]", required = false, defaultValue = "20") int size) {
 
         final var pageable = pages.of(page, size);
-        var exchangeRates = exchangeRateService.listRates(pageable)
+        var exchangeRates = exchangeRateService.listRates(authenticatedUser.userId(principal), pageable)
                 .map(exchangeRateMapper::toResource)
                 .map(this::toEntityModel);
 

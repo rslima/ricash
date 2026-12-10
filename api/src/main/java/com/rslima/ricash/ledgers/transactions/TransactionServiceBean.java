@@ -76,7 +76,7 @@ public class TransactionServiceBean implements TransactionService {
     public Transaction create(String userId, String ledgerSlug, CreateTransactionRequest request) {
         final var ledger = ledgerAccess.requireLedger(userId, ledgerSlug);
 
-        final var transaction = buildTransaction(ledger, UuidCreator.getTimeOrderedEpoch().toString(),
+        final var transaction = buildTransaction(userId, ledger, UuidCreator.getTimeOrderedEpoch().toString(),
                 Instant.now(clock), request.date(), request.description(), request.entries());
         transactionRepository.create(ledger.id(), transaction);
         log.info("Created transaction {} in ledger {} ({} entries)", transaction.id(), ledger.slug(), entryCount(transaction));
@@ -95,7 +95,7 @@ public class TransactionServiceBean implements TransactionService {
         final var existing = transactionRepository.findById(ledger.id(), transactionId)
                 .orElseThrow(() -> new TransactionNotFoundException(transactionId));
 
-        final var transaction = buildTransaction(ledger, transactionId, existing.createdAt(),
+        final var transaction = buildTransaction(userId, ledger, transactionId, existing.createdAt(),
                 request.date(), request.description(), request.entries());
         transactionRepository.update(ledger.id(), transaction);
         log.info("Updated transaction {} in ledger {} ({} entries)", transactionId, ledger.slug(), entryCount(transaction));
@@ -126,10 +126,11 @@ public class TransactionServiceBean implements TransactionService {
     /**
      * Shared by create and update: resolves and converts the entries,
      * enforces the per-currency balance, and splits debits from credits.
+     * {@code userId} owns the ledger; conversions use their exchange rates.
      */
-    private Transaction buildTransaction(LedgerRef ledger, String id, Instant createdAt, LocalDate date,
+    private Transaction buildTransaction(String userId, LedgerRef ledger, String id, Instant createdAt, LocalDate date,
                                          String description, List<TransactionEntryRequest> requestEntries) {
-        List<TransactionEntry> entries = processEntries(ledger, requestEntries, date);
+        List<TransactionEntry> entries = processEntries(userId, ledger, requestEntries, date);
         validateMultiCurrencyBalance(entries);
 
         List<TransactionEntry> debitEntries = entries.stream()
@@ -142,7 +143,8 @@ public class TransactionServiceBean implements TransactionService {
         return new Transaction(id, date, createdAt, description, creditEntries, debitEntries);
     }
 
-    private List<TransactionEntry> processEntries(LedgerRef ledger, List<TransactionEntryRequest> requestEntries, LocalDate transactionDate) {
+    private List<TransactionEntry> processEntries(String userId, LedgerRef ledger, List<TransactionEntryRequest> requestEntries,
+                                                  LocalDate transactionDate) {
         // One batched lookup instead of one (expensive, balance-computing)
         // findById per entry - entries only need the account's currency and name.
         Set<String> accountIds = requestEntries.stream()
@@ -181,7 +183,7 @@ public class TransactionServiceBean implements TransactionService {
                     log.debug("Using the provided {} -> {} conversion", requestEntry.currency(), requestEntry.toCurrency());
                 } else {
                     // Auto-convert using exchange rate service
-                    convertedAmount = exchangeRateService.convert(originalAmount, account.currency(), transactionDate)
+                    convertedAmount = exchangeRateService.convert(userId, originalAmount, account.currency(), transactionDate)
                             .orElseThrow(() -> new IllegalArgumentException(
                                     "Cannot convert " + requestEntry.currency() + " to " + account.currency() +
                                             " for account " + account.name() + " - no exchange rate available for date " + transactionDate

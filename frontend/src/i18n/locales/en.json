@@ -289,7 +289,7 @@
     "title": "Exchange Rates",
     "description": "View historical exchange rate data",
     "rates": "Exchange Rates",
-    "ratesDescription": "Historical exchange rates from manual entries and external APIs",
+    "ratesDescription": "Your manual rates, which only you see, and the provider rates shared by everyone. On a day with both, your own rate is the one conversions use.",
     "noRates": "No exchange rates",
     "noRatesDescription": "Exchange rates will appear here when you create transactions with different currencies",
     "from": "From",

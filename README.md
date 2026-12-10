@@ -21,7 +21,7 @@ Personal finance manager built on double-entry bookkeeping. Ricash tracks ledger
 - **Transactions**: double-entry with multiple entries per transaction. Debits and credits must balance per original currency. Includes description autocomplete, templates and export.
 - **Envelope budgeting**: envelopes mapped to accounts, monthly allocations, rollover with clamp-at-zero carry, budget summary and to-be-budgeted math.
 - **Reports**: balance summary, monthly report, income and expense breakdowns, category drill-downs.
-- **Exchange rates**: manual rates plus EODHD forex end-of-day rates, fetched on demand and by a daily refresh sweep, with a bulk re-fetch of every stored provider rate.
+- **Exchange rates**: EODHD forex end-of-day rates shared by every user, kept fresh by a daily refresh sweep, plus each user's own manual rates, which only they see and which win over the provider rate on the same day. Admins can fetch a rate on demand and re-fetch every stored provider rate.
 - **Instruments and portfolio**: holdings, historical prices, portfolio positions, on-demand and daily price fetch by ISIN from EODHD.
 - **Auth**: OpenID Connect login in the frontend, JWT resource server in the backend. Keycloak in development, Auth0 in production.
 
@@ -54,7 +54,7 @@ Flyway migrations in `api/src/main/resources/db/migration` run on startup. The A
 1. Create a realm called `Ricash`.
 2. Add a public client with client id `ricash-frontend`, valid redirect URIs `http://localhost:5173/*` and web origins `http://localhost:5173`.
 3. Add a user with a password, email verified, and no required actions.
-4. Optional, for the admin-only actions (the Exchange Rates page's Re-fetch Provider Rates button): create a realm role called `admin` and assign it to that user. Sign out and in again to pick it up.
+4. Optional, for the admin-only actions (the Exchange Rates page's Fetch from API and Re-fetch Provider Rates buttons, deleting provider rates): create a realm role called `admin` and assign it to that user. Sign out and in again to pick it up.
 
 The realm persists across `docker stop` and `docker start`, but not across removing the container.
 
@@ -151,7 +151,7 @@ All endpoints require a bearer JWT except `GET /index.html` and `GET /actuator/h
 | Instruments | `/v1/ledgers/{ledgerSlug}/instruments` (+ `/all`) |
 | Instrument prices | `/v1/ledgers/{ledgerSlug}/instrument-prices` (+ `POST /fetch`) |
 | Portfolio | `/v1/ledgers/{ledgerSlug}/portfolio` |
-| Exchange rates | `/v1/exchange-rates` (global, not per ledger) |
+| Exchange rates | `/v1/exchange-rates` (not per ledger: provider rates plus the caller's own manual rates) |
 
 List endpoints paginate with `page[number]` and `page[size]` (default size 20). Ownership is enforced by resolving the ledger slug against the authenticated user, so another user's ledger looks like a 404.
 
@@ -159,7 +159,7 @@ List endpoints paginate with `page[number]` and `page[size]` (default size 20). 
 
 - **Backend layering**: Controller → Service interface + `*ServiceBean` → Repository interface + `*JdbcRepository` using `JdbcClient` with SQL text blocks. Beans are wired manually in `LedgerConfiguration` and `UserConfiguration` rather than with stereotypes.
 - **Data integrity**: balances and monthly summaries are rollup tables maintained by database triggers, so every mutating service method runs in a transaction.
-- **Users**: a user record is just an id from the JWT `preferred_username` claim, created lazily on first ledger creation. Roles come from the identity provider's token; the only one checked is `admin`, which unlocks the stored-rate re-fetch.
+- **Users**: a user record is just an id from the JWT `preferred_username` claim, created lazily on first ledger creation. Roles come from the identity provider's token; the only one checked is `admin`, which unlocks the on-demand provider fetches (exchange rates and instrument prices) and deleting a shared provider rate.
 - **Scheduling**: two daily jobs, instrument prices at 06:30 and exchange rates at 18:00 (America/Sao_Paulo), each toggled by `ricash.instrument-prices.refresh-enabled` and `ricash.exchange-rates.refresh-enabled`. Both are off in tests.
 - **Frontend**: pages under `src/pages`, API clients under `src/api`, TanStack Query for server state, `react-oidc-context` for login, React Router 8, i18next for translations. `docs/frontend-walkthrough.md` is a guided tour of the code.
 - **Testing**: Mockito unit tests for services and mappers, `@SpringBootTest` with Testcontainers for integration tests, `@WebMvcTest` slices for controllers. Frontend pages have Vitest + Testing Library specs next to them.

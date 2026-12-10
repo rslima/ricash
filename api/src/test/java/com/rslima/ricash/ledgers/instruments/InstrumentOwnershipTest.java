@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import static com.rslima.ricash.testsupport.WebTestConfiguration.adminJwtFor;
 import static com.rslima.ricash.testsupport.WebTestConfiguration.jwtFor;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -111,10 +112,12 @@ class InstrumentOwnershipTest {
 
     @Test
     void otherUser_cannotFetchExternalPricesForForeignInstrument() throws Exception {
-        // Ownership fails before any provider lookup; the fixture instrument also
-        // has no ISIN, so no external HTTP could happen even past that check.
+        // The fetch is admin-only, and even an admin reaches only their own
+        // ledgers: ownership fails before any provider lookup. The fixture
+        // instrument also has no ISIN, so no external HTTP could happen even
+        // past that check.
         mockMvc.perform(post("/v1/ledgers/b-main/instrument-prices/fetch")
-                        .with(jwtFor(ATTACKER))
+                        .with(adminJwtFor(ATTACKER))
                         .contentType("application/json")
                         .accept(JSON_API_VALUE)
                         .content("{\"instrumentId\":\"instr-a\"}"))

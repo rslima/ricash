@@ -12,7 +12,9 @@ import java.time.LocalDate;
  * @param toCurrency target currency code (e.g., "BRL")
  * @param rate the conversion rate (how much toCurrency equals 1 unit of fromCurrency)
  * @param effectiveDate the date this rate is effective
- * @param source where this rate came from: "EXTERNAL_API" or "MANUAL"
+ * @param source where this rate came from: {@link #EXTERNAL_API}, a provider
+ *        rate shared by every user, or {@link #MANUAL}, a rate one user
+ *        entered and only they see
  * @param createdAt when this rate was recorded
  */
 public record ExchangeRate(
@@ -24,4 +26,10 @@ public record ExchangeRate(
     String source,
     Instant createdAt
 ) {
+    public static final String MANUAL = "MANUAL";
+    public static final String EXTERNAL_API = "EXTERNAL_API";
+
+    public boolean isManual() {
+        return MANUAL.equals(source);
+    }
 }

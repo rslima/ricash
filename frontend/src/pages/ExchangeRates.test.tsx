@@ -260,12 +260,13 @@ describe("ExchangeRates", () => {
 
     it("fetches a rate from the external provider", async () => {
       const user = userEvent.setup()
+      signedInAs(true)
       vi.mocked(exchangeRatesApi.getExchangeRates).mockResolvedValue({ data: [] })
       vi.mocked(exchangeRatesApi.fetchExchangeRate).mockResolvedValueOnce({ data: mockRate })
 
       renderExchangeRates()
 
-      await user.click(screen.getByRole("button", { name: /fetch from api/i }))
+      await user.click(await screen.findByRole("button", { name: /fetch from api/i }))
 
       const dialog = screen.getByRole("dialog")
       expect(within(dialog).getByRole("heading", { name: "Fetch Exchange Rate" })).toBeInTheDocument()
@@ -288,11 +289,12 @@ describe("ExchangeRates", () => {
 
     it("disables the fetch submit when both currencies are the same", async () => {
       const user = userEvent.setup()
+      signedInAs(true)
       vi.mocked(exchangeRatesApi.getExchangeRates).mockResolvedValue({ data: [] })
 
       renderExchangeRates()
 
-      await user.click(screen.getByRole("button", { name: /fetch from api/i }))
+      await user.click(await screen.findByRole("button", { name: /fetch from api/i }))
 
       const dialog = screen.getByRole("dialog")
       await user.type(within(dialog).getByLabelText("From"), "usd")
@@ -345,7 +347,7 @@ describe("ExchangeRates", () => {
       expect(await screen.findByText("USD")).toBeInTheDocument()
     })
 
-    it("hides the re-fetch from users without the admin role", async () => {
+    it("hides the provider fetches from users without the admin role", async () => {
       vi.mocked(exchangeRatesApi.getExchangeRates).mockResolvedValue({ data: [] })
 
       renderExchangeRates()
@@ -353,9 +355,10 @@ describe("ExchangeRates", () => {
       await waitFor(() => expect(currentUserApi.getCurrentUser).toHaveBeenCalled())
       expect(await screen.findByRole("button", { name: /new rate/i })).toBeInTheDocument()
       expect(screen.queryByRole("button", { name: /re-fetch provider rates/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: /fetch from api/i })).not.toBeInTheDocument()
     })
 
-    it("hides the re-fetch when the user cannot be loaded", async () => {
+    it("hides the provider fetches when the user cannot be loaded", async () => {
       vi.mocked(exchangeRatesApi.getExchangeRates).mockResolvedValue({ data: [] })
       vi.mocked(currentUserApi.getCurrentUser).mockRejectedValue(new TypeError("Failed to fetch"))
 
@@ -364,6 +367,34 @@ describe("ExchangeRates", () => {
       await waitFor(() => expect(currentUserApi.getCurrentUser).toHaveBeenCalled())
       expect(await screen.findByRole("button", { name: /new rate/i })).toBeInTheDocument()
       expect(screen.queryByRole("button", { name: /re-fetch provider rates/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: /fetch from api/i })).not.toBeInTheDocument()
+    })
+
+    it("offers a non-admin the delete on their own manual rates only", async () => {
+      vi.mocked(exchangeRatesApi.getExchangeRates).mockResolvedValue({
+        data: [mockRate, makeExchangeRate({ id: "rate-2", attributes: { source: "EXTERNAL_API", rate: 5.7 } })],
+      })
+
+      renderExchangeRates()
+
+      await waitFor(() => expect(currentUserApi.getCurrentUser).toHaveBeenCalled())
+      expect(await screen.findByText("5.700000")).toBeInTheDocument()
+      const providerRow = screen.getByText("5.700000").closest("tr") as HTMLElement
+      const manualRow = screen.getByText("5.500000").closest("tr") as HTMLElement
+      expect(within(manualRow).getByRole("button", { name: "Delete" })).toBeInTheDocument()
+      expect(within(providerRow).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+    })
+
+    it("offers an admin the delete on provider rates too", async () => {
+      signedInAs(true)
+      vi.mocked(exchangeRatesApi.getExchangeRates).mockResolvedValue({
+        data: [mockRate, makeExchangeRate({ id: "rate-2", attributes: { source: "EXTERNAL_API", rate: 5.7 } })],
+      })
+
+      renderExchangeRates()
+
+      const providerRow = (await screen.findByText("5.700000")).closest("tr") as HTMLElement
+      expect(await within(providerRow).findByRole("button", { name: "Delete" })).toBeInTheDocument()
     })
 
     it("re-fetches the stored provider rates after confirmation", async () => {

@@ -72,7 +72,8 @@ export function ExchangeRates() {
   const fetchExchangeRateMutation = useFetchExchangeRate()
   const refetchExchangeRatesMutation = useRefetchExchangeRates()
   const [isRefetchDialogOpen, setIsRefetchDialogOpen] = useState(false)
-  // The re-fetch is admin-only (the API answers 403 otherwise).
+  // Provider fetches, and deleting a shared provider rate, are admin-only
+  // (the API answers 403 otherwise). Manual rates belong to the user.
   const isAdmin = useIsAdmin(isAuthenticated)
 
   // Surface fetch failures as a toast (mutations report their own errors inline).
@@ -204,15 +205,17 @@ export function ExchangeRates() {
         </div>
         <div className="flex items-center gap-2">
           {isAdmin && (
-            <Button variant="outline" onClick={() => setIsRefetchDialogOpen(true)}>
-              <RefreshCw className="mr-2 h-4 w-4" />
-              {t("exchangeRates.refetch.button")}
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => setIsRefetchDialogOpen(true)}>
+                <RefreshCw className="mr-2 h-4 w-4" />
+                {t("exchangeRates.refetch.button")}
+              </Button>
+              <Button variant="outline" onClick={() => setIsFetchDialogOpen(true)}>
+                <Download className="mr-2 h-4 w-4" />
+                {t("exchangeRates.fetchRate")}
+              </Button>
+            </>
           )}
-          <Button variant="outline" onClick={() => setIsFetchDialogOpen(true)}>
-            <Download className="mr-2 h-4 w-4" />
-            {t("exchangeRates.fetchRate")}
-          </Button>
           <Button onClick={() => setIsCreateDialogOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
             {t("exchangeRates.newRate")}
@@ -447,15 +450,17 @@ export function ExchangeRates() {
                         {formatDate(rate.attributes.createdAt)}
                       </TableCell>
                       <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={t("common.delete")}
-                          onClick={() => handleDelete(rate.id)}
-                          className="text-destructive hover:text-destructive"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        {(rate.attributes.source === "MANUAL" || isAdmin) && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={t("common.delete")}
+                            onClick={() => handleDelete(rate.id)}
+                            className="text-destructive hover:text-destructive"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

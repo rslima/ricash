@@ -230,14 +230,14 @@ class TransactionServiceBeanTest {
 
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
         when(accountRepository.findRefsByIds(eq(LEDGER_ID), any())).thenReturn(List.of(ref(usdAccount), ref(brlAccount)));
-        when(exchangeRateService.convert(any(MonetaryAmount.class), eq("USD"), eq(DATE)))
+        when(exchangeRateService.convert(eq(USER_ID), any(MonetaryAmount.class), eq("USD"), eq(DATE)))
                 .thenReturn(Optional.of(new MonetaryAmount(new BigDecimal("180.00"), "USD")));
         when(transactionRepository.findById(eq(LEDGER_ID), any())).thenReturn(Optional.of(createTestTransaction()));
 
         var result = transactionService.create(USER_ID, LEDGER_SLUG, request);
 
         assertThat(result).isNotNull();
-        verify(exchangeRateService).convert(any(MonetaryAmount.class), eq("USD"), eq(DATE));
+        verify(exchangeRateService).convert(eq(USER_ID), any(MonetaryAmount.class), eq("USD"), eq(DATE));
     }
 
     @Test
@@ -252,7 +252,7 @@ class TransactionServiceBeanTest {
 
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
         when(accountRepository.findRefsByIds(eq(LEDGER_ID), any())).thenReturn(List.of(ref(usdAccount), ref(brlAccount)));
-        when(exchangeRateService.convert(any(MonetaryAmount.class), eq("USD"), eq(DATE)))
+        when(exchangeRateService.convert(eq(USER_ID), any(MonetaryAmount.class), eq("USD"), eq(DATE)))
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> transactionService.create(USER_ID, LEDGER_SLUG, request))
