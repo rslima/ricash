@@ -10,6 +10,10 @@ terraform {
       source  = "auth0/auth0"
       version = "~> 1.2"
     }
+    grafana = {
+      source  = "grafana/grafana"
+      version = "~> 5.2"
+    }
   }
 
   backend "s3" {

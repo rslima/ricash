@@ -72,7 +72,7 @@ class InstrumentPriceServiceBeanTest {
 
     /** What the sweep counted under {@code ricash.provider.items} for one job and result. */
     private double items(String job, String result) {
-        var counter = meterRegistry.find(ProviderItemCounter.METRIC).tags("job", job, "result", result).counter();
+        var counter = meterRegistry.find(ProviderItemCounter.METRIC).tags(ProviderItemCounter.SWEEP_TAG, job, ProviderItemCounter.RESULT_TAG, result).counter();
         return counter == null ? 0 : counter.count();
     }
 

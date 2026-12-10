@@ -13,5 +13,10 @@ alert_emails = []
 grafana_otlp_endpoint    = "https://otlp-gateway-prod-us-west-0.grafana.net/otlp"
 grafana_otlp_instance_id = ""
 grafana_otlp_token       = ""
+# Grafana alert rules and dashboard (grafana.tf): the stack URL and a token of
+# a service account with the Editor role (Administration > Users and access >
+# Service accounts). The data source UIDs default to Grafana Cloud's.
+grafana_url                   = "https://your-stack.grafana.net"
+grafana_service_account_token = ""
 app_domain          = "ricash.app"
 environment         = "production"

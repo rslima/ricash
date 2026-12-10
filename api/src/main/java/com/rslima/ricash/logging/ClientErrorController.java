@@ -1,5 +1,6 @@
 package com.rslima.ricash.logging;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -34,12 +35,20 @@ public class ClientErrorController {
 
     public ClientErrorController(MeterRegistry meterRegistry) {
         this.meterRegistry = meterRegistry;
+        // Every series exists from startup at zero: one that first appears
+        // already at 1 shows no increase in PromQL, so the first report after
+        // a restart would be invisible to the Grafana alert.
+        for (var kind : ClientErrorKind.values()) {
+            for (var platform : ClientErrorReport.PLATFORMS.split("\\|")) {
+                counter(kind, platform);
+            }
+        }
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void report(@Valid @RequestBody ClientErrorReport report) {
-        meterRegistry.counter(METRIC, "kind", report.kind().tag(), "platform", report.platform()).increment();
+        counter(report.kind(), report.platform()).increment();
 
         var line = log.atWarn();
         if (report.stack() != null && !report.stack().isBlank()) {
@@ -48,6 +57,10 @@ public class ClientErrorController {
         line.log("Client error {} on {} at {} (release {}): {}", report.kind(), report.platform(), report.route(),
                 report.release() == null || report.release().isBlank() ? "unknown" : report.release(),
                 oneLine(report.message()));
+    }
+
+    private Counter counter(ClientErrorKind kind, String platform) {
+        return meterRegistry.counter(METRIC, "kind", kind.tag(), "platform", platform);
     }
 
     /** Keeps the report on one console line. */

@@ -31,7 +31,10 @@ public record ClientErrorReport(
         String release,
 
         @NotNull
-        @Pattern(regexp = "web|android|ios", message = "must be web, android or ios")
+        @Pattern(regexp = ClientErrorReport.PLATFORMS, message = "must be web, android or ios")
         String platform
 ) {
+
+    /** The accepted platforms, as a regex alternation. */
+    public static final String PLATFORMS = "web|android|ios";
 }

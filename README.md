@@ -178,6 +178,12 @@ Platform alerts are part of that Terraform and go by email to `alert_emails`, wh
 
 The API sends its metrics, traces and logs to Grafana Cloud over OTLP, with the stack's OTLP endpoint, instance ID and an access policy token (metrics, logs and traces write scopes) from `grafana_otlp_endpoint`, `grafana_otlp_instance_id` and `grafana_otlp_token`. Find them in the Grafana Cloud portal: your stack, OpenTelemetry, Configure.
 
+Grafana alert rules and a dashboard over that telemetry are in the same Terraform (`infra/grafana.tf`) and email `alert_emails` too. Terraform reaches the stack with `grafana_url` (`https://<stack>.grafana.net`) and `grafana_service_account_token`: in Grafana, Administration, Users and access, Service accounts, add one with the Editor role and generate a token. The rules query the stack's own data sources, `grafanacloud-prom` and `grafanacloud-logs` by default; if yours differ, set `grafana_metrics_datasource_uid` and `grafana_logs_datasource_uid` (Connections, Data sources: the UID ends each one's URL). The rules and the Ricash API dashboard land in a Ricash folder; change them in Terraform, not in the UI. Every `terraform plan` now needs these Grafana values too, and the email receiver needs Grafana 13.4 or later (Grafana Cloud runs it). The rules:
+
+- Any ERROR log line (a 5xx response or a scheduled job that threw), p95 response time above 1 s, the old generation over 85% full after garbage collection, or no metrics for 10 minutes.
+- A daily refresh not completing in 26 hours, more than 16 EODHD calls in 24 hours (the free plan allows 20), any EODHD 402 or 429, and provider sweeps leaving items without data (a daily notice at most).
+- More than 5 frontend error reports in an hour.
+
 Production configuration for the API comes from `application-prod.yml` and these environment variables:
 
 | Variable | Purpose |
