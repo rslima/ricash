@@ -27,6 +27,12 @@ management:
   opentelemetry:
     resource-attributes:
       "[deployment.environment.name]": production
+      # Application Observability counts host hours by host identity and warns
+      # about a service without one. App Platform hides the machine the
+      # container runs on, so the one API service is one stable host, whatever
+      # container a deploy starts (about 744 of the free tier's 2,232 host
+      # hours a month).
+      "[grafana.host.id]": ricash-api
 
 logging:
   structured:
