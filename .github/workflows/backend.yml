@@ -5,10 +5,12 @@ on:
     branches: [develop, master]
     paths:
       - 'api/**'
+      - '.github/workflows/backend.yml'
   pull_request:
     branches: [develop, master]
     paths:
       - 'api/**'
+      - '.github/workflows/backend.yml'
 
 jobs:
   build:
@@ -46,9 +48,13 @@ jobs:
           cache: 'maven'
           cache-dependency-path: 'api/pom.xml'
 
+      # The image is named in pom.xml (imageName rslima/ricash), and a
+      # parameter set there beats -Dspring-boot.build-image.imageName, so it
+      # is built under that name and tagged for the registry below, as in a
+      # manual deploy.
       - name: Build Docker image
         working-directory: api
-        run: ./mvnw spring-boot:build-image -DskipTests -Dspring-boot.build-image.imageName=registry.digitalocean.com/ricash/ricash-api:${{ github.sha }}
+        run: ./mvnw spring-boot:build-image -DskipTests
 
       - name: Install doctl
         uses: digitalocean/action-doctl@v2
@@ -62,6 +68,7 @@ jobs:
       # (infra/app.tf) starts one, and a failed deploy emails alert_emails.
       - name: Tag and push image
         run: |
-          docker tag registry.digitalocean.com/ricash/ricash-api:${{ github.sha }} registry.digitalocean.com/ricash/ricash-api:latest
+          docker tag rslima/ricash:latest registry.digitalocean.com/ricash/ricash-api:${{ github.sha }}
+          docker tag rslima/ricash:latest registry.digitalocean.com/ricash/ricash-api:latest
           docker push registry.digitalocean.com/ricash/ricash-api:${{ github.sha }}
           docker push registry.digitalocean.com/ricash/ricash-api:latest

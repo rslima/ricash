@@ -168,7 +168,7 @@ List endpoints paginate with `page[number]` and `page[size]` (default size 20). 
 
 CI runs on pushes and pull requests to `develop` and `master`, scoped by path so backend and frontend changes trigger their own workflow. The backend workflow runs `./mvnw verify` and packages the jar. The frontend workflow lints, builds and runs Vitest.
 
-Production runs on DigitalOcean App Platform. A push to `develop` that changes `api/` also runs the backend workflow's deploy job: it builds the buildpack image and pushes it to the DigitalOcean container registry as `:<commit>` and `:latest`, and App Platform deploys the new `:latest`. App Platform builds the frontend static site from `develop` itself, on every push. The infrastructure itself is described in `infra/` with Terraform: copy `terraform.tfvars.example`, fill in the DigitalOcean, Auth0 and EODHD credentials, and apply. `auth0_admin_user_ids` lists the Auth0 users given the `admin` role.
+Production runs on DigitalOcean App Platform. A push to `develop` that changes `api/` (or the backend workflow) also runs the backend workflow's deploy job: it builds the buildpack image and pushes it to the DigitalOcean container registry as `:<commit>` and `:latest`, and App Platform deploys the new `:latest`. App Platform builds the frontend static site from `develop` itself, on every push. The infrastructure itself is described in `infra/` with Terraform: copy `terraform.tfvars.example`, fill in the DigitalOcean, Auth0 and EODHD credentials, and apply. `auth0_admin_user_ids` lists the Auth0 users given the `admin` role.
 
 Platform alerts are part of that Terraform and go by email to `alert_emails`, which must be verified emails of DigitalOcean team members:
 
