@@ -21,13 +21,17 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.SequencedMap;
 import java.util.SequencedSet;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @RequiredArgsConstructor
 @Slf4j
@@ -80,9 +84,14 @@ public class EnvelopeServiceBean implements EnvelopeService {
     public Envelope update(String userId, String ledgerSlug, String envelopeId, UpdateEnvelopeRequest request) {
         final var ledger = ledgerAccess.requireLedger(userId, ledgerSlug);
 
-        envelopeRepository.findById(ledger.id(), envelopeId)
+        final var existing = envelopeRepository.findById(ledger.id(), envelopeId)
                 .orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
         validateParent(ledger.id(), envelopeId, request.parentEnvelopeId());
+        if (!existing.currency().equals(request.currency())
+                && (envelopeRepository.hasTransactionEntries(envelopeId)
+                    || !allocationRepository.findByEnvelopeId(envelopeId).isEmpty())) {
+            throw new EnvelopeCurrencyLockedException(envelopeId);
+        }
 
         final var updated = envelopeRepository.update(
                 ledger.id(),
@@ -241,11 +250,11 @@ public class EnvelopeServiceBean implements EnvelopeService {
     public EnvelopeBalance getBalance(String userId, String ledgerSlug, String envelopeId, int year, int month) {
         final var ledger = ledgerAccess.requireLedger(userId, ledgerSlug);
 
-        envelopeRepository.findById(ledger.id(), envelopeId)
+        final var envelope = envelopeRepository.findById(ledger.id(), envelopeId)
                 .orElseThrow(() -> new EnvelopeNotFoundException(envelopeId));
 
         var activity = allocationRepository.findMonthlyActivityByEnvelope(envelopeId, year, month);
-        return balanceFromActivity(envelopeId, activityByMonthIndex(activity), year, month);
+        return balanceFromActivity(envelope, activityByMonthIndex(activity), year, month);
     }
 
     @Override
@@ -261,7 +270,7 @@ public class EnvelopeServiceBean implements EnvelopeService {
 
         return envelopes.stream()
                 .map(envelope -> balanceFromActivity(
-                        envelope.id(),
+                        envelope,
                         activityByMonthIndex(activityByEnvelope.getOrDefault(envelope.id(), List.of())),
                         year, month))
                 .toList();
@@ -309,17 +318,23 @@ public class EnvelopeServiceBean implements EnvelopeService {
     }
 
     @Override
-    public BigDecimal getToBeBudgeted(String userId, String ledgerSlug, int year, int month) {
+    public SequencedMap<String, BigDecimal> getToBeBudgeted(String userId, String ledgerSlug, int year, int month) {
         final var ledger = ledgerAccess.requireLedger(userId, ledgerSlug);
 
-        // Income for the month
-        BigDecimal income = allocationRepository.calculateIncomeForPeriod(ledger.id(), year, month);
+        // Income and allocations per currency; a currency is never mixed with another.
+        Map<String, BigDecimal> income = allocationRepository.calculateIncomeForPeriod(ledger.id(), year, month);
+        Map<String, BigDecimal> allocated = allocationRepository.sumAllocatedForPeriod(ledger.id(), year, month);
 
-        // Total allocated for the month
-        BigDecimal allocated = allocationRepository.sumAllocatedForPeriod(ledger.id(), year, month);
+        Set<String> others = new TreeSet<>(income.keySet());
+        others.addAll(allocated.keySet());
+        others.remove(ledger.currency());
 
-        // To Be Budgeted = Income - Allocated
-        return income.subtract(allocated);
+        // To Be Budgeted = Income - Allocated, the ledger's currency first
+        SequencedMap<String, BigDecimal> toBeBudgeted = new LinkedHashMap<>();
+        Stream.concat(Stream.of(ledger.currency()), others.stream())
+                .forEach(currency -> toBeBudgeted.put(currency, income.getOrDefault(currency, BigDecimal.ZERO)
+                        .subtract(allocated.getOrDefault(currency, BigDecimal.ZERO))));
+        return toBeBudgeted;
     }
 
     /**
@@ -331,7 +346,7 @@ public class EnvelopeServiceBean implements EnvelopeService {
      * each month carries forward max(rollover + allocated - spent, 0);
      * months before 2020-01 are never considered (repository floor).
      */
-    private EnvelopeBalance balanceFromActivity(String envelopeId, Map<Integer, MonthlyActivity> byMonth, int year, int month) {
+    private EnvelopeBalance balanceFromActivity(Envelope envelope, Map<Integer, MonthlyActivity> byMonth, int year, int month) {
         var current = byMonth.get(monthIndex(year, month));
         BigDecimal allocated = current != null ? current.allocated() : BigDecimal.ZERO;
         BigDecimal spent = current != null ? current.spent() : BigDecimal.ZERO;
@@ -340,7 +355,8 @@ public class EnvelopeServiceBean implements EnvelopeService {
         // Available = Rollover + Allocated - Spent
         BigDecimal available = rollover.add(allocated).subtract(spent);
 
-        return new EnvelopeBalance(envelopeId, year, month, rollover, allocated, spent, available);
+        return new EnvelopeBalance(envelope.id(), envelope.currency(), year, month, rollover, allocated, spent,
+                available);
     }
 
     private BigDecimal rolloverInto(Map<Integer, MonthlyActivity> byMonth, int targetIndex) {

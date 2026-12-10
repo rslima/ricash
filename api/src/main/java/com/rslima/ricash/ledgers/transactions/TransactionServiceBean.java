@@ -153,8 +153,11 @@ public class TransactionServiceBean implements TransactionService {
         Map<String, AccountRef> accountsById = accountRepository.findRefsByIds(ledger.id(), accountIds).stream()
                 .collect(Collectors.toMap(AccountRef::id, account -> account));
 
-        requireOwnedIds("Envelope", requestEntries, TransactionEntryRequest::envelopeId,
-                ids -> envelopeRepository.findIdsIn(ledger.id(), ids));
+        final Map<String, String> envelopeCurrencies = new HashMap<>();
+        requireOwnedIds("Envelope", requestEntries, TransactionEntryRequest::envelopeId, ids -> {
+            envelopeCurrencies.putAll(envelopeRepository.findCurrenciesByIds(ledger.id(), ids));
+            return envelopeCurrencies.keySet();
+        });
         requireOwnedIds("Instrument", requestEntries, TransactionEntryRequest::instrumentId,
                 ids -> instrumentRepository.findIdsIn(ledger.id(), ids));
 
@@ -201,11 +204,35 @@ public class TransactionServiceBean implements TransactionService {
                     requestEntry.instrumentId(),
                     requestEntry.quantity(),
                     null,  // instrumentSymbol will be populated by the repository on fetch
-                    requestEntry.envelopeId()
+                    requestEntry.envelopeId(),
+                    envelopeAmount(userId, requestEntry.type(), originalAmount, convertedAmount,
+                            envelopeCurrencies.get(requestEntry.envelopeId()), transactionDate)
             ));
         }
 
         return entries;
+    }
+
+    /**
+     * What a spending entry counts toward its envelope, in the envelope's
+     * currency, when neither of its own amounts is in that currency: its
+     * original amount converted at the transaction date, like the account
+     * conversion. Null otherwise; the summary trigger then takes the amount
+     * that is in the envelope's currency (V18).
+     */
+    private BigDecimal envelopeAmount(String userId, TransactionEntryType type, MonetaryAmount originalAmount,
+                                      MonetaryAmount convertedAmount, String envelopeCurrency,
+                                      LocalDate transactionDate) {
+        if (envelopeCurrency == null || type != TransactionEntryType.DEBIT
+                || originalAmount.currency().equals(envelopeCurrency)
+                || (convertedAmount != null && convertedAmount.currency().equals(envelopeCurrency))) {
+            return null;
+        }
+        return exchangeRateService.convert(userId, originalAmount, envelopeCurrency, transactionDate)
+                .map(MonetaryAmount::amount)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Cannot convert " + originalAmount.currency() + " to the envelope's currency "
+                                + envelopeCurrency + " - no exchange rate available for date " + transactionDate));
     }
 
     /**

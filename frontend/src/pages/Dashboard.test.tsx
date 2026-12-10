@@ -127,6 +127,7 @@ function mockDashboardApis() {
     periodYear: 2026,
     periodMonth: 7,
     toBeBudgeted: 0,
+    toBeBudgetedByCurrency: { USD: 0 },
     envelopeBalances: [],
   })
   vi.mocked(instrumentsApi.getPortfolio).mockResolvedValue({ data: [] })

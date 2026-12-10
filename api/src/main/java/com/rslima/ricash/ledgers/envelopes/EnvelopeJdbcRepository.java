@@ -12,8 +12,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 public class EnvelopeJdbcRepository implements EnvelopeRepository {
@@ -64,6 +66,20 @@ public class EnvelopeJdbcRepository implements EnvelopeRepository {
                 .query(DBEnvelope.class)
                 .optional()
                 .map(this::toEnvelope);
+    }
+
+    @Override
+    public Map<String, String> findCurrenciesByIds(String ledgerId, Collection<String> envelopeIds) {
+        if (envelopeIds.isEmpty()) {
+            return Map.of();
+        }
+        return jdbcClient.sql(sqlFiles.load("envelopes/find-currencies-by-ids.sql"))
+                .param("ledgerId", ledgerId)
+                .param("envelopeIds", List.copyOf(envelopeIds))
+                .query((rs, n) -> Map.entry(rs.getString("id"), rs.getString("currency")))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     @Override

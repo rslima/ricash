@@ -17,6 +17,7 @@ import com.rslima.ricash.ledgers.instruments.InstrumentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
@@ -28,6 +29,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -37,6 +39,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -287,7 +290,7 @@ class TransactionServiceBeanTest {
 
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
         when(accountRepository.findRefsByIds(eq(LEDGER_ID), any())).thenReturn(List.of(ref(account)));
-        when(envelopeRepository.findIdsIn(LEDGER_ID, Set.of("foreign-env"))).thenReturn(Set.of());
+        when(envelopeRepository.findCurrenciesByIds(LEDGER_ID, Set.of("foreign-env"))).thenReturn(Map.of());
 
         assertThatThrownBy(() -> transactionService.create(USER_ID, LEDGER_SLUG, request))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -323,13 +326,122 @@ class TransactionServiceBeanTest {
 
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
         when(accountRepository.findRefsByIds(eq(LEDGER_ID), any())).thenReturn(List.of(ref(account)));
-        when(envelopeRepository.findIdsIn(LEDGER_ID, Set.of("env-1"))).thenReturn(Set.of("env-1"));
+        when(envelopeRepository.findCurrenciesByIds(LEDGER_ID, Set.of("env-1"))).thenReturn(Map.of("env-1", "USD"));
         when(instrumentRepository.findIdsIn(LEDGER_ID, Set.of("instr-1"))).thenReturn(Set.of("instr-1"));
         when(transactionRepository.findById(eq(LEDGER_ID), any())).thenReturn(Optional.of(createTestTransaction()));
 
         transactionService.create(USER_ID, LEDGER_SLUG, request);
 
         verify(transactionRepository).create(eq(LEDGER_ID), any(Transaction.class));
+    }
+
+    @Test
+    void create_spendingInTheEnvelopeCurrency_needsNoEnvelopeAmount() {
+        // A BRL charge to a USD card, into a BRL envelope: the original amount is in the envelope's currency.
+        var card = createTestAccount("card", "Card", "USD");
+        var request = new CreateTransactionRequest(DATE, "Groceries", List.of(
+                new TransactionEntryRequest("card", new BigDecimal("100"), "BRL", new BigDecimal("20"), "USD",
+                        TransactionEntryType.DEBIT, null, null, "env-brl"),
+                new TransactionEntryRequest("card", new BigDecimal("100"), "BRL", new BigDecimal("20"), "USD",
+                        TransactionEntryType.CREDIT, null, null, null)
+        ));
+
+        var debit = createdDebit(request, card, Map.of("env-brl", "BRL"));
+
+        assertThat(debit.envelopeAmount()).isNull();
+        verifyNoInteractions(exchangeRateService);
+    }
+
+    @Test
+    void create_convertedAmountInTheEnvelopeCurrency_needsNoEnvelopeAmount() {
+        // A EUR purchase on a BRL account, into a BRL envelope: the converted amount is in its currency.
+        var checking = createTestAccount("checking", "Checking", "BRL");
+        var request = new CreateTransactionRequest(DATE, "Groceries", List.of(
+                new TransactionEntryRequest("checking", new BigDecimal("10"), "EUR", new BigDecimal("60"), "BRL",
+                        TransactionEntryType.DEBIT, null, null, "env-brl"),
+                new TransactionEntryRequest("checking", new BigDecimal("10"), "EUR", new BigDecimal("60"), "BRL",
+                        TransactionEntryType.CREDIT, null, null, null)
+        ));
+
+        var debit = createdDebit(request, checking, Map.of("env-brl", "BRL"));
+
+        assertThat(debit.envelopeAmount()).isNull();
+        verifyNoInteractions(exchangeRateService);
+    }
+
+    @Test
+    void create_spendingInAnotherCurrency_storesItConvertedToTheEnvelopeCurrency() {
+        var card = createTestAccount("card", "Card", "USD");
+        var request = new CreateTransactionRequest(DATE, "Groceries", List.of(
+                new TransactionEntryRequest("card", new BigDecimal("20"), "USD", null, null,
+                        TransactionEntryType.DEBIT, null, null, "env-brl"),
+                new TransactionEntryRequest("card", new BigDecimal("20"), "USD", null, null,
+                        TransactionEntryType.CREDIT, null, null, null)
+        ));
+        when(exchangeRateService.convert(USER_ID, new MonetaryAmount(new BigDecimal("20"), "USD"), "BRL", DATE))
+                .thenReturn(Optional.of(new MonetaryAmount(new BigDecimal("100.00"), "BRL")));
+
+        var debit = createdDebit(request, card, Map.of("env-brl", "BRL"));
+
+        assertThat(debit.envelopeAmount()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void create_spendingWithNoRateIntoTheEnvelopeCurrency_throwsWithoutWriting() {
+        var card = createTestAccount("card", "Card", "USD");
+        var request = new CreateTransactionRequest(DATE, "Groceries", List.of(
+                new TransactionEntryRequest("card", new BigDecimal("20"), "USD", null, null,
+                        TransactionEntryType.DEBIT, null, null, "env-brl"),
+                new TransactionEntryRequest("card", new BigDecimal("20"), "USD", null, null,
+                        TransactionEntryType.CREDIT, null, null, null)
+        ));
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(accountRepository.findRefsByIds(eq(LEDGER_ID), any())).thenReturn(List.of(ref(card)));
+        when(envelopeRepository.findCurrenciesByIds(LEDGER_ID, Set.of("env-brl"))).thenReturn(Map.of("env-brl", "BRL"));
+        when(exchangeRateService.convert(eq(USER_ID), any(), eq("BRL"), eq(DATE))).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> transactionService.create(USER_ID, LEDGER_SLUG, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Cannot convert USD to the envelope's currency BRL - no exchange rate available for date 2026-01-15");
+        verify(transactionRepository, never()).create(any(), any());
+    }
+
+    @Test
+    void create_creditTaggedWithAnEnvelope_isNotConverted() {
+        // Only DEBIT entries count as envelope spending.
+        var card = createTestAccount("card", "Card", "USD");
+        var request = new CreateTransactionRequest(DATE, "Refund", List.of(
+                new TransactionEntryRequest("card", new BigDecimal("20"), "USD", null, null,
+                        TransactionEntryType.DEBIT, null, null, null),
+                new TransactionEntryRequest("card", new BigDecimal("20"), "USD", null, null,
+                        TransactionEntryType.CREDIT, null, null, "env-brl")
+        ));
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(accountRepository.findRefsByIds(eq(LEDGER_ID), any())).thenReturn(List.of(ref(card)));
+        when(envelopeRepository.findCurrenciesByIds(LEDGER_ID, Set.of("env-brl"))).thenReturn(Map.of("env-brl", "BRL"));
+        when(transactionRepository.findById(eq(LEDGER_ID), any())).thenReturn(Optional.of(createTestTransaction()));
+        var created = ArgumentCaptor.forClass(Transaction.class);
+
+        transactionService.create(USER_ID, LEDGER_SLUG, request);
+
+        verify(transactionRepository).create(eq(LEDGER_ID), created.capture());
+        assertThat(created.getValue().creditEntries().getFirst().envelopeAmount()).isNull();
+        verifyNoInteractions(exchangeRateService);
+    }
+
+    /** Creates the transaction and returns the debit entry handed to the repository. */
+    private TransactionEntry createdDebit(CreateTransactionRequest request, Account account,
+                                          Map<String, String> envelopeCurrencies) {
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(accountRepository.findRefsByIds(eq(LEDGER_ID), any())).thenReturn(List.of(ref(account)));
+        when(envelopeRepository.findCurrenciesByIds(LEDGER_ID, envelopeCurrencies.keySet())).thenReturn(envelopeCurrencies);
+        when(transactionRepository.findById(eq(LEDGER_ID), any())).thenReturn(Optional.of(createTestTransaction()));
+        var created = ArgumentCaptor.forClass(Transaction.class);
+
+        transactionService.create(USER_ID, LEDGER_SLUG, request);
+
+        verify(transactionRepository).create(eq(LEDGER_ID), created.capture());
+        return created.getValue().debitEntries().getFirst();
     }
 
     @Test

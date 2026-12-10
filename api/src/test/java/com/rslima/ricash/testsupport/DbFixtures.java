@@ -183,9 +183,16 @@ public class DbFixtures {
 
     public void insertEntry(String transactionId, String accountId, String amount, String type,
                             String currency, String toAmount, String toCurrency, String envelopeId) {
+        insertEntry(transactionId, accountId, amount, type, currency, toAmount, toCurrency, envelopeId, null);
+    }
+
+    /** {@code envelopeAmount}: the amount in the envelope's currency, when neither side is in it (V18). */
+    public void insertEntry(String transactionId, String accountId, String amount, String type,
+                            String currency, String toAmount, String toCurrency, String envelopeId,
+                            String envelopeAmount) {
         jdbcClient.sql("""
-                        INSERT INTO transaction_entries (id, transaction_id, account_id, amount, type, currency, to_amount, to_currency, envelope_id)
-                        VALUES (:id, :transactionId, :accountId, :amount, :type, :currency, :toAmount, :toCurrency, :envelopeId)
+                        INSERT INTO transaction_entries (id, transaction_id, account_id, amount, type, currency, to_amount, to_currency, envelope_id, envelope_amount)
+                        VALUES (:id, :transactionId, :accountId, :amount, :type, :currency, :toAmount, :toCurrency, :envelopeId, :envelopeAmount)
                         """)
                 .param("id", UUID.randomUUID().toString())
                 .param("transactionId", transactionId)
@@ -196,6 +203,7 @@ public class DbFixtures {
                 .param("toAmount", toAmount != null ? new BigDecimal(toAmount) : null)
                 .param("toCurrency", toCurrency)
                 .param("envelopeId", envelopeId)
+                .param("envelopeAmount", envelopeAmount != null ? new BigDecimal(envelopeAmount) : null)
                 .update();
     }
 

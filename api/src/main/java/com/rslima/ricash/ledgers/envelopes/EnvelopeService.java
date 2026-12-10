@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.SequencedMap;
 
 public interface EnvelopeService {
     Page<Envelope> listLedgerEnvelopes(String userId, String ledgerSlug, Pageable pageRequest);
@@ -42,5 +43,11 @@ public interface EnvelopeService {
 
     Map<String, String> getAllEnvelopeMappings(String userId, String ledgerSlug);
 
-    BigDecimal getToBeBudgeted(String userId, String ledgerSlug, int year, int month);
+    /**
+     * Income minus allocations for the month, per currency: income in its
+     * account's currency, allocations in their envelope's. The ledger's
+     * currency comes first and is always present; every other currency with
+     * income or allocations that month follows, alphabetically.
+     */
+    SequencedMap<String, BigDecimal> getToBeBudgeted(String userId, String ledgerSlug, int year, int month);
 }

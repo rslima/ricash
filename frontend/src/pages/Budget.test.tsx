@@ -80,6 +80,7 @@ const currentMonth = now.getMonth() + 1
 function makeBalance(envelopeId: string, overrides?: Partial<EnvelopeBalance>): EnvelopeBalance {
   return {
     envelopeId,
+    currency: "USD",
     periodYear: currentYear,
     periodMonth: currentMonth,
     rollover: 0,
@@ -90,12 +91,15 @@ function makeBalance(envelopeId: string, overrides?: Partial<EnvelopeBalance>): 
   }
 }
 
+// The mock ledger is in USD: toBeBudgeted alone becomes its only currency.
 function makeBudgetSummary(overrides?: Partial<BudgetSummary>): BudgetSummary {
+  const toBeBudgeted = overrides?.toBeBudgeted ?? 0
   return {
     id: "budget-1",
     periodYear: currentYear,
     periodMonth: currentMonth,
-    toBeBudgeted: 0,
+    toBeBudgeted,
+    toBeBudgetedByCurrency: { USD: toBeBudgeted },
     envelopeBalances: [],
     ...overrides,
   }
@@ -170,6 +174,32 @@ describe("Budget", () => {
       })
 
       expect(screen.getByText("You've assigned more money than available")).toBeInTheDocument()
+    })
+
+    it("shows to be budgeted per currency, the ledger's first, never summed", async () => {
+      mockLedgerWith(
+        [makeEnvelope()],
+        makeBudgetSummary({ toBeBudgeted: 2000, toBeBudgetedByCurrency: { USD: 2000, BRL: -100 } })
+      )
+
+      renderBudget()
+
+      const usd = await screen.findByText("$2,000.00")
+      const brl = screen.getByText("-R$100.00")
+      expect(usd.compareDocumentPosition(brl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      // Any currency over budget is a warning, even with money left in another.
+      expect(screen.getByText("You've assigned more money than available")).toBeInTheDocument()
+    })
+
+    it("shows the single figure from an API without per-currency amounts", async () => {
+      const olderSummary: Partial<BudgetSummary> = makeBudgetSummary({ toBeBudgeted: 2000 })
+      delete olderSummary.toBeBudgetedByCurrency
+      mockLedgerWith([makeEnvelope()], olderSummary as BudgetSummary)
+
+      renderBudget()
+
+      expect(await screen.findByText("$2,000.00")).toBeInTheDocument()
+      expect(screen.getByText("You have money available to assign to envelopes")).toBeInTheDocument()
     })
 
     it("displays envelope rows with their balances", async () => {

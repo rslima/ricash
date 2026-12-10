@@ -10,7 +10,9 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 public class EnvelopeAllocationJdbcRepository implements EnvelopeAllocationRepository {
@@ -67,14 +69,13 @@ public class EnvelopeAllocationJdbcRepository implements EnvelopeAllocationRepos
     }
 
     @Override
-    public BigDecimal sumAllocatedForPeriod(String ledgerId, int year, int month) {
-        var result = jdbcClient.sql(sqlFiles.load("envelope-allocations/sum-allocated-for-period.sql"))
+    public Map<String, BigDecimal> sumAllocatedForPeriod(String ledgerId, int year, int month) {
+        return toCurrencyMap(jdbcClient.sql(sqlFiles.load("envelope-allocations/sum-allocated-for-period.sql"))
                 .param("ledgerId", ledgerId)
                 .param("year", year)
                 .param("month", month)
-                .query(BigDecimal.class)
-                .single();
-        return result != null ? result : BigDecimal.ZERO;
+                .query(CurrencyTotal.class)
+                .list());
     }
 
     @Override
@@ -98,14 +99,20 @@ public class EnvelopeAllocationJdbcRepository implements EnvelopeAllocationRepos
     }
 
     @Override
-    public BigDecimal calculateIncomeForPeriod(String ledgerId, int year, int month) {
-        var result = jdbcClient.sql(sqlFiles.load("envelope-allocations/calculate-income-for-period.sql"))
+    public Map<String, BigDecimal> calculateIncomeForPeriod(String ledgerId, int year, int month) {
+        return toCurrencyMap(jdbcClient.sql(sqlFiles.load("envelope-allocations/calculate-income-for-period.sql"))
                 .param("ledgerId", ledgerId)
                 .param("periodStart", dateRanges.monthStart(year, month))
                 .param("periodEnd", dateRanges.monthEnd(year, month))
-                .query(BigDecimal.class)
-                .single();
-        return result != null ? result : BigDecimal.ZERO;
+                .query(CurrencyTotal.class)
+                .list());
+    }
+
+    private record CurrencyTotal(String currency, BigDecimal total) {
+    }
+
+    private static Map<String, BigDecimal> toCurrencyMap(List<CurrencyTotal> rows) {
+        return rows.stream().collect(Collectors.toMap(CurrencyTotal::currency, CurrencyTotal::total));
     }
 
     private EnvelopeAllocation toAllocation(DBEnvelopeAllocation db) {

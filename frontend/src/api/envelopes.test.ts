@@ -152,6 +152,7 @@ describe("getEnvelopeBalance", () => {
   it("fetches envelope balance", async () => {
     const mockBalance: EnvelopeBalance = {
       envelopeId: "env-1",
+      currency: "USD",
       periodYear: 2026,
       periodMonth: 3,
       rollover: 100,
@@ -200,6 +201,7 @@ describe("getBudgetSummary", () => {
       periodYear: 2026,
       periodMonth: 3,
       toBeBudgeted: 2000,
+      toBeBudgetedByCurrency: { USD: 2000, BRL: 150 },
       envelopeBalances: [],
     }
     vi.mocked(apiClient.get).mockResolvedValueOnce(mockSummary)
@@ -208,6 +210,7 @@ describe("getBudgetSummary", () => {
 
     expect(apiClient.get).toHaveBeenCalledWith("/ledgers/my-ledger/budget", { year: 2026, month: 3 })
     expect(result.toBeBudgeted).toBe(2000)
+    expect(result.toBeBudgetedByCurrency).toEqual({ USD: 2000, BRL: 150 })
   })
 })
 

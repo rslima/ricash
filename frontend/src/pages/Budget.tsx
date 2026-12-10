@@ -91,6 +91,7 @@ function EnvelopeBudgetRow({ envelope, balance, onAllocate }: EnvelopeBudgetRowP
   // input can fire a late blur, so only the first of them takes effect.
   const editEndedRef = useRef(false)
 
+  const currency = balance?.currency ?? envelope.attributes.currency
   const allocated = balance?.allocated ?? 0
   const spent = balance?.spent ?? 0
   const available = balance?.available ?? 0
@@ -131,7 +132,7 @@ function EnvelopeBudgetRow({ envelope, balance, onAllocate }: EnvelopeBudgetRowP
         </div>
       </TableCell>
       <TableCell className="text-right font-mono text-muted-foreground">
-        {rollover > 0 ? formatCurrency(rollover, envelope.attributes.currency) : "-"}
+        {rollover > 0 ? formatCurrency(rollover, currency) : "-"}
       </TableCell>
       <TableCell className="text-right">
         {isEditing ? (
@@ -154,16 +155,16 @@ function EnvelopeBudgetRow({ envelope, balance, onAllocate }: EnvelopeBudgetRowP
             className="font-mono h-8 px-2"
             onClick={handleEditStart}
           >
-            {formatCurrency(allocated, envelope.attributes.currency)}
+            {formatCurrency(allocated, currency)}
           </Button>
         )}
       </TableCell>
       <TableCell className="text-right font-mono">
-        {formatCurrency(spent, envelope.attributes.currency)}
+        {formatCurrency(spent, currency)}
       </TableCell>
       <TableCell className="text-right font-mono">
         <span className={cn(available < 0 ? "text-destructive" : "text-primary")}>
-          {formatCurrency(available, envelope.attributes.currency)}
+          {formatCurrency(available, currency)}
         </span>
       </TableCell>
       <TableCell className="w-48">
@@ -171,7 +172,7 @@ function EnvelopeBudgetRow({ envelope, balance, onAllocate }: EnvelopeBudgetRowP
           spent={spent}
           allocated={allocated}
           available={available}
-          currency={envelope.attributes.currency}
+          currency={currency}
         />
       </TableCell>
     </TableRow>
@@ -205,7 +206,16 @@ export function Budget() {
     isAuthenticated && !!selectedLedgerSlug
   )
   const balances = useMemo(() => budgetQuery.data?.envelopeBalances ?? [], [budgetQuery.data])
-  const toBeBudgeted = budgetQuery.data?.toBeBudgeted ?? 0
+  // One figure per currency, the ledger's first. The fallback covers an API
+  // from before toBeBudgetedByCurrency, which only sent the ledger's figure.
+  const toBeBudgeted = useMemo(
+    () => Object.entries(
+      budgetQuery.data?.toBeBudgetedByCurrency ?? { [ledgerCurrency]: budgetQuery.data?.toBeBudgeted ?? 0 }
+    ),
+    [budgetQuery.data, ledgerCurrency]
+  )
+  const overbudgeted = toBeBudgeted.some(([, amount]) => amount < 0)
+  const moneyToAssign = !overbudgeted && toBeBudgeted.some(([, amount]) => amount > 0)
 
   const { isLoading } = combineQueries(envelopesQuery, budgetQuery)
 
@@ -341,7 +351,7 @@ export function Budget() {
       {/* To Be Budgeted Card */}
       <Card className={cn(
         "border-2",
-        toBeBudgeted > 0 ? "border-primary bg-primary/5" : toBeBudgeted < 0 ? "border-destructive bg-destructive/5" : ""
+        overbudgeted ? "border-destructive bg-destructive/5" : moneyToAssign ? "border-primary bg-primary/5" : ""
       )}>
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
@@ -349,20 +359,27 @@ export function Budget() {
               <PiggyBank className="h-5 w-5" />
               <CardTitle className="text-lg">{t("budget.toBeBudgeted")}</CardTitle>
             </div>
-            <span className={cn(
-              "text-2xl font-bold",
-              toBeBudgeted > 0 ? "text-primary" : toBeBudgeted < 0 ? "text-destructive" : ""
-            )}>
-              {formatCurrency(toBeBudgeted, ledgerCurrency)}
-            </span>
+            <div className="flex flex-col items-end">
+              {toBeBudgeted.map(([currency, amount], index) => (
+                <span
+                  key={currency}
+                  className={cn(
+                    index === 0 ? "text-2xl font-bold" : "text-lg font-semibold",
+                    amount > 0 ? "text-primary" : amount < 0 ? "text-destructive" : ""
+                  )}
+                >
+                  {formatCurrency(amount, currency)}
+                </span>
+              ))}
+            </div>
           </div>
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            {toBeBudgeted > 0
-              ? t("budget.moneyToAssign")
-              : toBeBudgeted < 0
+            {overbudgeted
               ? t("budget.overbudgeted")
+              : moneyToAssign
+              ? t("budget.moneyToAssign")
               : t("budget.fullyAllocated")}
           </p>
         </CardContent>

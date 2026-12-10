@@ -10,8 +10,10 @@ import type {
 } from "./types"
 
 // Plain JSON report types served by the budget endpoints (not JSON:API)
+/** One envelope-month, in the envelope's currency (spending counts in it too). */
 export interface EnvelopeBalance {
   envelopeId: string
+  currency: string
   periodYear: number
   periodMonth: number
   rollover: number
@@ -24,7 +26,10 @@ export interface BudgetSummary {
   id: string
   periodYear: number
   periodMonth: number
+  /** In the ledger's currency: the first entry of toBeBudgetedByCurrency. */
   toBeBudgeted: number
+  /** Income minus allocations per currency, the ledger's first; never summed across currencies. */
+  toBeBudgetedByCurrency: Record<string, number>
   envelopeBalances: EnvelopeBalance[]
 }
 

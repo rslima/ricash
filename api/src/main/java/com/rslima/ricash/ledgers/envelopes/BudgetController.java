@@ -38,6 +38,7 @@ public class BudgetController {
                 dateRanges.periodId(year, month),
                 year,
                 month,
+                toBeBudgeted.firstEntry().getValue(),
                 toBeBudgeted,
                 envelopeMapper.toEnvelopeBalanceResources(balances)
         );
