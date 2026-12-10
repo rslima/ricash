@@ -33,16 +33,32 @@ resource "digitalocean_app" "ricash" {
         }
       }
 
+      # Spring's probes, neither of which includes the database: a database
+      # outage is the uptime check's to report (monitoring.tf, on the full
+      # /actuator/health), not a reason to stop routing traffic or restart.
+      # Readiness decides whether the instance gets traffic (and when a new
+      # deployment is ready); it fails at startup and once shutdown begins.
       health_check {
-        http_path             = "/actuator/health"
+        http_path             = "/actuator/health/readiness"
         initial_delay_seconds = 30
         period_seconds        = 15
+        timeout_seconds       = 5
+      }
+      # Liveness restarts the API when it stops answering: after the first
+      # minute (startup takes about 35 s), 8 failures 15 s apart, so about
+      # two minutes unresponsive. The 5 s timeout rides out GC pauses.
+      liveness_health_check {
+        http_path             = "/actuator/health/liveness"
+        initial_delay_seconds = 60
+        period_seconds        = 15
+        timeout_seconds       = 5
+        failure_threshold     = 8
       }
 
       # A crash loop: deploys don't count, so these are crashes, out-of-memory
-      # kills on the 512 MB instance, or failed health checks (they include
-      # the database). DigitalOcean rejects a threshold of 0, so a single
-      # restart is left to the Grafana alerts.
+      # kills on the 512 MB instance, or restarts by the liveness check above.
+      # DigitalOcean rejects a threshold of 0, so a single restart is left to
+      # the Grafana alerts.
       alert {
         rule     = "RESTART_COUNT"
         operator = "GREATER_THAN"
