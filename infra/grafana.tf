@@ -1,6 +1,8 @@
 # Grafana Cloud alert rules and dashboard over the telemetry the API exports
 # (application.yml). Metrics carry job="ricash-api" and logs
-# service_name="ricash-api", both from the service.name resource attribute.
+# service_name="ricash-api", both from the service.name resource attribute,
+# and both deployment_environment_name. Every query keeps to "production",
+# so telemetry a dev run sends to the stack can never satisfy or fire a rule.
 #
 # Rules route straight to the email contact point (notification_settings),
 # so the stack's notification policy tree is left alone. They are provisioned:
@@ -42,9 +44,13 @@ resource "grafana_apps_notifications_receiver_v1beta1" "email" {
 locals {
   dashboard_uid = "ricash-api"
 
+  # Label matchers for the production API's metrics, and its log stream.
+  api      = "job=\"ricash-api\", deployment_environment_name=\"production\""
+  api_logs = "{service_name=\"ricash-api\", deployment_environment_name=\"production\"}"
+
   # One line per external API call (OutboundRequestLogger); EODHD is the only
   # provider. Failed calls count too: they may still use quota.
-  eodhd_calls = "{service_name=\"ricash-api\"} | scope_name=\"com.rslima.ricash.logging.OutboundRequestLogger\" |= \"eodhd.com/\""
+  eodhd_calls = "${local.api_logs} | scope_name=\"com.rslima.ricash.logging.OutboundRequestLogger\" |= \"eodhd.com/\""
 
   # Every rule: query A (instant) against metrics or logs, firing when
   # A <op> threshold. no_data_state "OK" because each query returns nothing
@@ -60,7 +66,7 @@ locals {
           name      = "Errors logged"
           panel     = 20
           logs      = true
-          expr      = "sum(count_over_time({service_name=\"ricash-api\"} | severity_text=\"ERROR\" [5m]))"
+          expr      = "sum(count_over_time(${local.api_logs} | severity_text=\"ERROR\" [5m]))"
           op        = "gt"
           threshold = 0
           for       = "0s"
@@ -74,7 +80,7 @@ locals {
           name      = "Slow responses"
           panel     = 4
           logs      = false
-          expr      = "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_milliseconds_bucket{job=\"ricash-api\"}[10m]))) and on() sum(increase(http_server_requests_milliseconds_count{job=\"ricash-api\"}[10m])) >= 20"
+          expr      = "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_milliseconds_bucket{${local.api}}[10m]))) and on() sum(increase(http_server_requests_milliseconds_count{${local.api}}[10m])) >= 20"
           op        = "gt"
           threshold = 1000
           for       = "5m"
@@ -88,7 +94,7 @@ locals {
           name        = "Heap nearly full after GC"
           panel       = 15
           logs        = false
-          expr        = "max(jvm_memory_usage_after_gc{job=\"ricash-api\", area=\"heap\", pool=\"long-lived\"})"
+          expr        = "max(jvm_memory_usage_after_gc{${local.api}, area=\"heap\", pool=\"long-lived\"})"
           op          = "gt"
           threshold   = 0.85
           for         = "10m"
@@ -100,7 +106,7 @@ locals {
           name        = "No telemetry from the API"
           panel       = 2
           logs        = false
-          expr        = "absent_over_time(process_uptime_milliseconds{job=\"ricash-api\"}[10m])"
+          expr        = "absent_over_time(process_uptime_milliseconds{${local.api}}[10m])"
           op          = "gt"
           threshold   = 0
           for         = "0s"
@@ -122,7 +128,7 @@ locals {
           name        = "Exchange-rate refresh did not run"
           panel       = 6
           logs        = false
-          expr        = "absent(max_over_time(tasks_scheduled_execution_max_milliseconds{job=\"ricash-api\", code_function=\"refreshDailyRates\", outcome=\"SUCCESS\"}[26h]) > 0)"
+          expr        = "absent(max_over_time(tasks_scheduled_execution_max_milliseconds{${local.api}, code_function=\"refreshDailyRates\", outcome=\"SUCCESS\"}[26h]) > 0)"
           op          = "gt"
           threshold   = 0
           for         = "0s"
@@ -134,7 +140,7 @@ locals {
           name        = "Instrument-price refresh did not run"
           panel       = 6
           logs        = false
-          expr        = "absent(max_over_time(tasks_scheduled_execution_max_milliseconds{job=\"ricash-api\", code_function=\"refreshDailyPrices\", outcome=\"SUCCESS\"}[26h]) > 0)"
+          expr        = "absent(max_over_time(tasks_scheduled_execution_max_milliseconds{${local.api}, code_function=\"refreshDailyPrices\", outcome=\"SUCCESS\"}[26h]) > 0)"
           op          = "gt"
           threshold   = 0
           for         = "0s"
@@ -170,7 +176,7 @@ locals {
           name        = "Provider items without data"
           panel       = 9
           logs        = false
-          expr        = "sum by (sweep, result) (increase(ricash_provider_items_total{job=\"ricash-api\", result=~\"unavailable|failed\"}[1h]))"
+          expr        = "sum by (sweep, result) (increase(ricash_provider_items_total{${local.api}, result=~\"unavailable|failed\"}[1h]))"
           op          = "gt"
           threshold   = 0
           for         = "0s"
@@ -189,7 +195,7 @@ locals {
           name        = "Frontend errors"
           panel       = 11
           logs        = false
-          expr        = "sum(increase(ricash_client_errors_total{job=\"ricash-api\"}[1h]))"
+          expr        = "sum(increase(ricash_client_errors_total{${local.api}}[1h]))"
           op          = "gt"
           threshold   = 5
           for         = "0s"
