@@ -71,6 +71,19 @@ class ClientErrorControllerTest {
     }
 
     @Test
+    void construction_registersEveryKindAndPlatformAtZero() {
+        var registry = new SimpleMeterRegistry();
+
+        new ClientErrorController(registry);
+
+        var counters = registry.find(ClientErrorController.METRIC).counters();
+        assertThat(counters).hasSize(ClientErrorKind.values().length * 3)
+                .allSatisfy(counter -> assertThat(counter.count()).isZero());
+        assertThat(registry.find(ClientErrorController.METRIC).tags("kind", "chunk-load", "platform", "ios").counter())
+                .isNotNull();
+    }
+
+    @Test
     void report_multiLineMessage_staysOnOneLine(CapturedOutput output) throws Exception {
         mockMvc.perform(post("/v1/client-errors").with(jwtFor("someone")).contentType(JSON_API_VALUE)
                         .content("""

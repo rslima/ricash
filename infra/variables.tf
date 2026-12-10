@@ -91,6 +91,39 @@ variable "grafana_otlp_token" {
   }
 }
 
+variable "grafana_url" {
+  description = "Grafana Cloud stack URL, e.g. https://ricash.grafana.net: Terraform manages the alert rules and dashboard there (grafana.tf)"
+  type        = string
+
+  validation {
+    condition     = can(regex("^https://[^/]+/?$", var.grafana_url))
+    error_message = "grafana_url must be the stack's https:// URL, without a path."
+  }
+}
+
+variable "grafana_service_account_token" {
+  description = "Token of a Grafana service account with the Editor role (stack > Administration > Users and access > Service accounts)"
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(trimspace(var.grafana_service_account_token)) > 0
+    error_message = "grafana_service_account_token must be set: Terraform cannot manage the Grafana alert rules and dashboard without it."
+  }
+}
+
+variable "grafana_metrics_datasource_uid" {
+  description = "UID of the stack's Prometheus data source (Connections > Data sources > the -prom one: the UID ends its URL)"
+  type        = string
+  default     = "grafanacloud-prom"
+}
+
+variable "grafana_logs_datasource_uid" {
+  description = "UID of the stack's Loki data source (Connections > Data sources > the -logs one: the UID ends its URL)"
+  type        = string
+  default     = "grafanacloud-logs"
+}
+
 variable "app_domain" {
   description = "The app's public domain (e.g. ricash.app): Auth0 callbacks, CORS and the frontend's API URL derive from it"
   type        = string
