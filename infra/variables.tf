@@ -49,6 +49,17 @@ variable "alert_emails" {
   }
 }
 
+variable "eodhd_daily_call_limit" {
+  description = "The EODHD plan's daily API call limit (dailyRateLimit from EODHD's /api/user endpoint): 100,000 on EOD Historical Data, 20 on the free plan. The quota alert fires at 80% of it"
+  type        = number
+  default     = 100000
+
+  validation {
+    condition     = var.eodhd_daily_call_limit > 0
+    error_message = "eodhd_daily_call_limit must be positive."
+  }
+}
+
 variable "eodhd_api_token" {
   description = "EODHD API token: the API fetches instrument prices and exchange rates with it"
   type        = string

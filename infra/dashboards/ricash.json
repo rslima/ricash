@@ -488,7 +488,7 @@
       "type": "timeseries",
       "id": 7,
       "title": "EODHD calls in the last 24 h",
-      "description": "Rolling 24-hour count of EODHD calls (one log line each), against the free plan's 20 a day. The quota alert fires above 16.",
+      "description": "Rolling 24-hour count of EODHD calls (one log line each, one call each against the plan's daily limit). The quota alert fires at 80% of eodhd_daily_call_limit (infra/variables.tf).",
       "datasource": {
         "type": "loki",
         "uid": "${logs}"
@@ -520,7 +520,7 @@
               "group": "A"
             },
             "thresholdsStyle": {
-              "mode": "dashed"
+              "mode": "off"
             }
           },
           "thresholds": {
@@ -529,14 +529,6 @@
               {
                 "color": "transparent",
                 "value": null
-              },
-              {
-                "color": "orange",
-                "value": 16
-              },
-              {
-                "color": "red",
-                "value": 20
               }
             ]
           }

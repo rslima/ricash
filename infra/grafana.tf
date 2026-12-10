@@ -51,6 +51,9 @@ locals {
   # One line per external API call (OutboundRequestLogger); EODHD is the only
   # provider. Failed calls count too: they may still use quota.
   eodhd_calls = "${local.api_logs} | scope_name=\"com.rslima.ricash.logging.OutboundRequestLogger\" |= \"eodhd.com/\""
+  # Every endpoint the API uses (search, eod) costs one call, so one log line
+  # is one call against the plan's daily limit.
+  eodhd_quota_alert = floor(var.eodhd_daily_call_limit * 0.8)
 
   # Every rule: query A (instant) against metrics or logs, firing when
   # A <op> threshold. no_data_state "OK" because each query returns nothing
@@ -154,11 +157,11 @@ locals {
           logs        = true
           expr        = "sum(count_over_time(${local.eodhd_calls} [24h]))"
           op          = "gt"
-          threshold   = 16
+          threshold   = local.eodhd_quota_alert
           for         = "0s"
           severity    = "warning"
-          summary     = "Over 16 EODHD calls in 24 hours"
-          description = "The API made more than 16 EODHD calls in the last 24 hours, 80% of the free plan's 20 a day, shared by the exchange-rate and instrument-price refreshes and on-demand fetches. See EODHD calls on the dashboard."
+          summary     = "Over ${local.eodhd_quota_alert} EODHD calls in 24 hours"
+          description = "The API made more than ${local.eodhd_quota_alert} EODHD calls in the last 24 hours, 80% of the plan's ${var.eodhd_daily_call_limit} a day (eodhd_daily_call_limit), shared by the exchange-rate and instrument-price refreshes and every user's on-demand fetches. A sudden climb means a loop or abuse. See EODHD calls on the dashboard."
         },
         {
           name        = "EODHD refused calls"
@@ -170,7 +173,7 @@ locals {
           for         = "0s"
           severity    = "warning"
           summary     = "EODHD answered 402 or 429"
-          description = "EODHD refused at least one call in the last hour: the daily quota is used up or the plan does not cover the request. Prices and rates stay stale until the quota resets."
+          description = "EODHD refused at least one call in the last hour: the daily quota or a rate limit is used up, or the plan does not cover the request. Prices and rates stay stale until the limit resets."
         },
         {
           name        = "Provider items without data"
