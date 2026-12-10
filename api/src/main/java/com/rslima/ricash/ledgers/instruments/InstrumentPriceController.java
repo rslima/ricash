@@ -113,6 +113,7 @@ public class InstrumentPriceController {
         return toEntityModel(created, instrument, ledgerSlug, principal);
     }
 
+    /** Admin only (a URL rule in SecurityConfiguration): it spends provider quota. */
     @PostMapping("/fetch")
     @ResponseStatus(HttpStatus.CREATED)
     public EntityModel<InstrumentPriceResource> fetchPrices(

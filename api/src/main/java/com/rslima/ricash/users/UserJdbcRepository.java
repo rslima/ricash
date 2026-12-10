@@ -26,4 +26,11 @@ public class UserJdbcRepository implements UserRepository {
                 .update();
         return new User(id);
     }
+
+    @Override
+    public void createIfAbsent(String id) {
+        jdbcClient.sql(sqlFiles.load("users/create-if-absent.sql"))
+                .param("id", id)
+                .update();
+    }
 }

@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
+import static com.rslima.ricash.testsupport.WebTestConfiguration.adminJwtFor;
 import static com.rslima.ricash.testsupport.WebTestConfiguration.jwtFor;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.hamcrest.Matchers.hasSize;
@@ -24,6 +25,7 @@ import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -59,13 +61,25 @@ class InstrumentPriceControllerTest {
     }
 
     @Test
+    void fetchPrices_withoutTheAdminRole_isForbidden() throws Exception {
+        mockMvc.perform(post("/v1/ledgers/main/instrument-prices/fetch")
+                        .with(jwtFor(USER))
+                        .contentType("application/json")
+                        .accept(JSON_API_VALUE)
+                        .content("{\"instrumentId\":\"instr-1\"}"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(instrumentPriceService, instrumentService);
+    }
+
+    @Test
     void fetchPrices_returnsLatestUpsertedPrice() throws Exception {
         when(instrumentService.find(USER, LEDGER_SLUG, INSTRUMENT_ID)).thenReturn(Optional.of(testInstrument()));
         when(instrumentPriceService.fetchPrices(eq(USER), eq(LEDGER_SLUG), eq(INSTRUMENT_ID),
                 eq(LocalDate.of(2026, 6, 1)))).thenReturn(testPrice());
 
         mockMvc.perform(post("/v1/ledgers/main/instrument-prices/fetch")
-                        .with(jwtFor(USER))
+                        .with(adminJwtFor(USER))
                         .contentType("application/json")
                         .accept(JSON_API_VALUE)
                         .content("{\"instrumentId\":\"instr-1\",\"from\":\"2026-06-01\"}"))
@@ -83,7 +97,7 @@ class InstrumentPriceControllerTest {
         when(instrumentService.find(USER, LEDGER_SLUG, INSTRUMENT_ID)).thenReturn(Optional.empty());
 
         mockMvc.perform(post("/v1/ledgers/main/instrument-prices/fetch")
-                        .with(jwtFor(USER))
+                        .with(adminJwtFor(USER))
                         .contentType("application/json")
                         .accept(JSON_API_VALUE)
                         .content("{\"instrumentId\":\"instr-1\"}"))
@@ -98,7 +112,7 @@ class InstrumentPriceControllerTest {
                 .thenThrow(new InstrumentPriceNotAvailableException("IWDA", "IE00B4L5Y983"));
 
         mockMvc.perform(post("/v1/ledgers/main/instrument-prices/fetch")
-                        .with(jwtFor(USER))
+                        .with(adminJwtFor(USER))
                         .contentType("application/json")
                         .accept(JSON_API_VALUE)
                         .content("{\"instrumentId\":\"instr-1\"}"))
@@ -113,7 +127,7 @@ class InstrumentPriceControllerTest {
                 .thenThrow(new IllegalArgumentException("Instrument IWDA has no ISIN; set one before fetching prices"));
 
         mockMvc.perform(post("/v1/ledgers/main/instrument-prices/fetch")
-                        .with(jwtFor(USER))
+                        .with(adminJwtFor(USER))
                         .contentType("application/json")
                         .accept(JSON_API_VALUE)
                         .content("{\"instrumentId\":\"instr-1\"}"))
@@ -124,7 +138,7 @@ class InstrumentPriceControllerTest {
     @Test
     void fetchPrices_blankInstrumentId_returns400() throws Exception {
         mockMvc.perform(post("/v1/ledgers/main/instrument-prices/fetch")
-                        .with(jwtFor(USER))
+                        .with(adminJwtFor(USER))
                         .contentType("application/json")
                         .accept(JSON_API_VALUE)
                         .content("{\"instrumentId\":\"\"}"))

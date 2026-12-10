@@ -24,6 +24,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static com.rslima.ricash.testsupport.WebTestConfiguration.adminJwtFor;
 import static com.rslima.ricash.testsupport.WebTestConfiguration.jwtFor;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.hamcrest.Matchers.containsString;
@@ -125,7 +126,7 @@ class GlobalExceptionHandlerTest {
                 .thenThrow(new IllegalArgumentException("Cannot fetch exchange rate for same currency: USD"));
 
         mockMvc.perform(post("/v1/exchange-rates/fetch")
-                        .with(jwtFor(USER))
+                        .with(adminJwtFor(USER))
                         .contentType("application/json")
                         .accept(JSON_API_VALUE)
                         .content("{\"fromCurrency\":\"USD\",\"toCurrency\":\"USD\",\"date\":\"2026-01-10\"}"))

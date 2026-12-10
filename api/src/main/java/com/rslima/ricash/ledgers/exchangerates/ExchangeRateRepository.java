@@ -9,70 +9,70 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Repository for managing exchange rates.
+ * Repository for exchange rates. Provider rates (source EXTERNAL_API) are
+ * shared by every user; manual rates belong to the user who entered them. The
+ * methods taking a {@code userId} see the provider rates plus that user's own
+ * manual rates.
  */
 public interface ExchangeRateRepository {
 
     /**
-     * Finds the exchange rate for a specific currency pair on a given date.
-     * If no exact date match is found, returns the most recent rate before that date.
-     *
-     * @param fromCurrency source currency code
-     * @param toCurrency target currency code
-     * @param date the effective date
-     * @return the exchange rate if found
+     * The latest rate for the pair effective on or before {@code date} that the
+     * user sees. On a day with both, the user's own manual rate wins over the
+     * provider rate.
      */
-    Optional<ExchangeRate> findRate(String fromCurrency, String toCurrency, LocalDate date);
+    Optional<ExchangeRate> findRate(String userId, String fromCurrency, String toCurrency, LocalDate date);
 
     /**
-     * Saves a new exchange rate.
+     * Upserts a provider rate (source EXTERNAL_API, whatever the argument's
+     * source). A rate stored for the same pair and day keeps its id and takes
+     * the new value.
      *
-     * @param exchangeRate the rate to save
-     * @return the saved rate
+     * @return the stored row
      */
-    ExchangeRate save(ExchangeRate exchangeRate);
+    ExchangeRate saveExternal(ExchangeRate exchangeRate);
 
     /**
-     * Finds all exchange rates with pagination.
+     * Upserts one user's manual rate (source MANUAL, whatever the argument's
+     * source). A rate the user stored for the same pair and day keeps its id
+     * and takes the new value.
      *
-     * @param pageable pagination information
-     * @return page of exchange rates
+     * @return the stored row
      */
-    Page<ExchangeRate> findAll(Pageable pageable);
+    ExchangeRate saveManual(String userId, ExchangeRate exchangeRate);
 
-    /**
-     * Deletes an exchange rate by ID.
-     *
-     * @param id the exchange rate ID
-     */
-    void deleteById(String id);
+    /** The rates the user sees, newest first. */
+    Page<ExchangeRate> findAll(String userId, Pageable pageable);
+
+    /** A rate the user sees: a provider rate or one of their own manual rates. */
+    Optional<ExchangeRate> findVisibleById(String userId, String id);
+
+    /** Deletes a rate the user sees; a rate they do not see is left alone. */
+    void deleteById(String userId, String id);
 
     /**
      * Lists every distinct directed currency pair with at least one
-     * externally fetched rate (source EXTERNAL_API) — the pairs the provider
-     * has served so far. Pairs with only MANUAL rows stay user-managed and
-     * are not returned.
+     * provider rate (source EXTERNAL_API): the pairs the daily sweep
+     * refreshes. Pairs with only manual rates stay user-managed.
      */
     List<CurrencyPair> findDistinctExternalPairs();
 
-    /**
-     * Lists every externally fetched rate (source EXTERNAL_API), ordered by
-     * pair and date. MANUAL rates are not returned.
-     */
+    /** Lists every provider rate (source EXTERNAL_API), ordered by pair and date. */
     List<ExchangeRate> findAllExternal();
 
-    /** Every directed pair with at least one stored rate, whatever its source, ordered by pair. */
-    List<CurrencyPair> findDistinctPairs();
+    /** Every directed pair with at least one rate the user sees, ordered by pair. */
+    List<CurrencyPair> findDistinctPairs(String userId);
 
     /**
      * One pair's rates in date order from {@code since} on (all of them when
-     * null); for the exchange-rate chart.
+     * null), one per day: the user's own manual rate where they entered one,
+     * else the provider rate. For the exchange-rate chart.
      */
-    List<ExchangeRate> findHistory(String fromCurrency, String toCurrency, LocalDate since);
+    List<ExchangeRate> findHistory(String userId, String fromCurrency, String toCurrency, LocalDate since);
 
     /**
-     * Sets the rate of a stored external rate, only while its source is still
-     * EXTERNAL_API, so a rate the user has since replaced by hand is kept.
+     * Sets the rate of a stored provider rate; a manual rate's id updates
+     * nothing.
      *
      * @return the number of rows updated (0 or 1)
      */

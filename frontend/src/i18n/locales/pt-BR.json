@@ -289,7 +289,7 @@
     "title": "Taxas de Câmbio",
     "description": "Visualize o histórico de taxas de câmbio",
     "rates": "Taxas de Câmbio",
-    "ratesDescription": "Histórico de taxas de câmbio de entradas manuais e APIs externas",
+    "ratesDescription": "Suas taxas manuais, que só você vê, e as taxas do provedor, compartilhadas por todos. Num dia com as duas, as conversões usam a sua.",
     "noRates": "Nenhuma taxa de câmbio",
     "noRatesDescription": "As taxas de câmbio aparecerão aqui quando você criar transações com moedas diferentes",
     "from": "De",

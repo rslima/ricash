@@ -4,12 +4,14 @@ import com.rslima.ricash.ledgers.MonetaryAmount;
 import com.rslima.ricash.ledgers.ProviderItemCounter;
 import com.rslima.ricash.ledgers.ProviderItemCounter.Job;
 import com.rslima.ricash.ledgers.ProviderItemCounter.Result;
+import com.rslima.ricash.users.UserRepository;
 
 import com.github.f4b6a3.uuid.UuidCreator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -29,6 +31,7 @@ import java.util.Optional;
 public class ExchangeRateServiceBean implements ExchangeRateService {
 
     private final ExchangeRateRepository exchangeRateRepository;
+    private final UserRepository userRepository;
     private final ExternalExchangeRateService externalExchangeRateService;
     private final Clock clock;
     private final ProviderItemCounter providerItems;
@@ -37,20 +40,20 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
     private static final int AMOUNT_SCALE = 2;
 
     @Override
-    public Optional<BigDecimal> getRate(String fromCurrency, String toCurrency, LocalDate date) {
+    public Optional<BigDecimal> getRate(String userId, String fromCurrency, String toCurrency, LocalDate date) {
         if (fromCurrency.equals(toCurrency)) {
             return Optional.of(BigDecimal.ONE);
         }
 
         // Try to find direct rate (fromCurrency -> toCurrency) in database
-        Optional<ExchangeRate> directRate = exchangeRateRepository.findRate(fromCurrency, toCurrency, date);
+        Optional<ExchangeRate> directRate = exchangeRateRepository.findRate(userId, fromCurrency, toCurrency, date);
         if (directRate.isPresent()) {
             log.debug("Found direct rate in database from {} to {}: {}", fromCurrency, toCurrency, directRate.get().rate());
             return Optional.of(directRate.get().rate());
         }
 
         // Try to find inverse rate (toCurrency -> fromCurrency) in database and calculate inverse
-        Optional<ExchangeRate> inverseRate = exchangeRateRepository.findRate(toCurrency, fromCurrency, date);
+        Optional<ExchangeRate> inverseRate = exchangeRateRepository.findRate(userId, toCurrency, fromCurrency, date);
         if (inverseRate.isPresent()) {
             BigDecimal calculatedRate = BigDecimal.ONE.divide(inverseRate.get().rate(), RATE_SCALE, RoundingMode.HALF_UP);
             log.debug("Found inverse rate in database from {} to {} ({}), calculated as: {}",
@@ -63,9 +66,9 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
         Optional<BigDecimal> externalRate = externalExchangeRateService.fetchRate(fromCurrency, toCurrency, date);
 
         if (externalRate.isPresent()) {
-            // Save the fetched rate to database for future use
+            // Save the fetched rate as a shared provider rate for future use
             try {
-                saveRate(fromCurrency, toCurrency, externalRate.get(), date, "EXTERNAL_API");
+                exchangeRateRepository.saveExternal(newRate(fromCurrency, toCurrency, externalRate.get(), date));
                 log.info("Saved external rate to database: {} -> {} = {}",
                     fromCurrency, toCurrency, externalRate.get());
             } catch (Exception e) {
@@ -81,12 +84,12 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
     }
 
     @Override
-    public Optional<MonetaryAmount> convert(MonetaryAmount amount, String toCurrency, LocalDate date) {
+    public Optional<MonetaryAmount> convert(String userId, MonetaryAmount amount, String toCurrency, LocalDate date) {
         if (amount.currency().equals(toCurrency)) {
             return Optional.of(amount);
         }
 
-        Optional<BigDecimal> rate = getRate(amount.currency(), toCurrency, date);
+        Optional<BigDecimal> rate = getRate(userId, amount.currency(), toCurrency, date);
         if (rate.isEmpty()) {
             log.warn("Cannot convert {} to {} on {}: no rate available", amount.currency(), toCurrency, date);
             return Optional.empty();
@@ -100,28 +103,30 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
         return Optional.of(new MonetaryAmount(convertedAmount, toCurrency));
     }
 
-    @Override
-    @Transactional
-    public ExchangeRate saveRate(String fromCurrency, String toCurrency, BigDecimal rate, LocalDate effectiveDate, String source) {
-        if (fromCurrency.equals(toCurrency)) {
-            throw new IllegalArgumentException("Cannot create exchange rate for same currency: " + fromCurrency);
+    /**
+     * Validates and normalizes a rate to store. The repository's save method
+     * decides its source and owner.
+     */
+    private ExchangeRate newRate(String fromCurrency, String toCurrency, BigDecimal rate, LocalDate effectiveDate) {
+        final String from = fromCurrency.toUpperCase(Locale.ROOT);
+        final String to = toCurrency.toUpperCase(Locale.ROOT);
+        if (from.equals(to)) {
+            throw new IllegalArgumentException("Cannot create exchange rate for same currency: " + from);
         }
 
         if (rate.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Exchange rate must be positive: " + rate);
         }
 
-        ExchangeRate exchangeRate = new ExchangeRate(
+        return new ExchangeRate(
             UuidCreator.getTimeOrderedEpoch().toString(),
-            fromCurrency.toUpperCase(),
-            toCurrency.toUpperCase(),
+            from,
+            to,
             rate.setScale(RATE_SCALE, RoundingMode.HALF_UP),
             effectiveDate,
-            source,
+            null,
             Instant.now(clock)
         );
-
-        return exchangeRateRepository.save(exchangeRate);
     }
 
     @Override
@@ -143,9 +148,9 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
             return Optional.empty();
         }
 
-        // saveRate upserts on (from, to, effectiveDate), so an existing rate for
-        // that day is overwritten with the freshly fetched value.
-        ExchangeRate saved = saveRate(from, to, externalRate.get(), date, "EXTERNAL_API");
+        // Upserts the provider rate for that day; users' manual rates for the
+        // same day are separate rows and keep winning in their own lookups.
+        ExchangeRate saved = exchangeRateRepository.saveExternal(newRate(from, to, externalRate.get(), date));
         log.info("Saved refreshed external rate {} -> {} = {} on {}", from, to, saved.rate(), date);
         return Optional.of(saved);
     }
@@ -163,12 +168,6 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
         int refreshed = 0;
         for (CurrencyPair pair : pairs) {
             try {
-                if (hasManualRateForToday(pair, today)) {
-                    log.info("Skipping {} -> {}: today's rate was entered manually",
-                        pair.fromCurrency(), pair.toCurrency());
-                    providerItems.count(Job.EXCHANGE_RATE_REFRESH, Result.SKIPPED);
-                    continue;
-                }
                 // refreshRate already warns when the provider has no rate.
                 if (refreshRate(pair.fromCurrency(), pair.toCurrency(), today).isPresent()) {
                     refreshed++;
@@ -223,7 +222,7 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
                         value.setScale(RATE_SCALE, RoundingMode.HALF_UP)) == 1) {
                     changed++;
                 } else {
-                    // Replaced by a MANUAL rate (or deleted) since it was read.
+                    // Deleted since it was read.
                     unchanged++;
                 }
             }
@@ -237,42 +236,46 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
         return new StoredRatesRefetch(byPair.size(), changed, unchanged, unavailable);
     }
 
-    /** A rate the user entered for today must win over the scheduled fetch. */
-    private boolean hasManualRateForToday(CurrencyPair pair, LocalDate today) {
-        return exchangeRateRepository.findRate(pair.fromCurrency(), pair.toCurrency(), today)
-            .filter(rate -> today.equals(rate.effectiveDate()))
-            .filter(rate -> "MANUAL".equals(rate.source()))
-            .isPresent();
-    }
-
     @Override
     @Transactional
-    public ExchangeRate saveManualRate(String fromCurrency, String toCurrency, BigDecimal rate, LocalDate effectiveDate) {
-        final var saved = saveRate(fromCurrency, toCurrency, rate, effectiveDate, "MANUAL");
-        log.info("Saved manual exchange rate {} -> {} = {} on {}", fromCurrency, toCurrency, rate, effectiveDate);
+    public ExchangeRate saveManualRate(String userId, String fromCurrency, String toCurrency, BigDecimal rate,
+                                       LocalDate effectiveDate) {
+        final var exchangeRate = newRate(fromCurrency, toCurrency, rate, effectiveDate);
+        // A manual rate is owned through users(id); a user who has not created
+        // a ledger yet has no row there.
+        userRepository.createIfAbsent(userId);
+        final var saved = exchangeRateRepository.saveManual(userId, exchangeRate);
+        log.info("Saved manual exchange rate {} {} -> {} = {} on {}",
+            saved.id(), saved.fromCurrency(), saved.toCurrency(), saved.rate(), saved.effectiveDate());
         return saved;
     }
 
     @Override
-    public List<CurrencyPair> listPairs() {
-        return exchangeRateRepository.findDistinctPairs();
+    public List<CurrencyPair> listPairs(String userId) {
+        return exchangeRateRepository.findDistinctPairs(userId);
     }
 
     @Override
-    public List<ExchangeRate> history(String fromCurrency, String toCurrency, LocalDate since) {
-        return exchangeRateRepository.findHistory(
+    public List<ExchangeRate> history(String userId, String fromCurrency, String toCurrency, LocalDate since) {
+        return exchangeRateRepository.findHistory(userId,
             fromCurrency.toUpperCase(Locale.ROOT), toCurrency.toUpperCase(Locale.ROOT), since);
     }
 
     @Override
-    public Page<ExchangeRate> listRates(Pageable pageable) {
-        return exchangeRateRepository.findAll(pageable);
+    public Page<ExchangeRate> listRates(String userId, Pageable pageable) {
+        return exchangeRateRepository.findAll(userId, pageable);
     }
 
     @Override
     @Transactional
-    public void deleteRate(String id) {
-        exchangeRateRepository.deleteById(id);
-        log.info("Deleted exchange rate {}", id);
+    public void deleteRate(String userId, boolean admin, String id) {
+        final var rate = exchangeRateRepository.findVisibleById(userId, id)
+            .orElseThrow(() -> new ExchangeRateNotFoundException(id));
+        // Provider rates are shared by every user: only an admin removes one.
+        if (!rate.isManual() && !admin) {
+            throw new AccessDeniedException("Only an admin may delete a provider exchange rate");
+        }
+        exchangeRateRepository.deleteById(userId, id);
+        log.info("Deleted {} exchange rate {}", rate.source(), id);
     }
 }

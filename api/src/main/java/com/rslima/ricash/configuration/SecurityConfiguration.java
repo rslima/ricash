@@ -54,9 +54,13 @@ public class SecurityConfiguration {
                                 .requestMatchers(GET, "/index.html").permitAll()
                                 .requestMatchers(GET, "/actuator/health",
                                         "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
-                                // Re-reads every stored provider rate, for every user, and
-                                // spends the shared EODHD quota: admins only.
-                                .requestMatchers(POST, "/v1/exchange-rates/refetch")
+                                // On-demand provider fetches write shared market data and
+                                // spend the shared EODHD quota: admins only. The daily
+                                // sweeps, and a conversion with no stored rate, still fetch
+                                // on their own.
+                                .requestMatchers(POST, "/v1/exchange-rates/fetch",
+                                        "/v1/exchange-rates/refetch",
+                                        "/v1/ledgers/*/instrument-prices/fetch")
                                 .hasRole(AuthenticatedUser.ADMIN_ROLE)
                                 .anyRequest().authenticated())
                 .oauth2ResourceServer(rs -> rs

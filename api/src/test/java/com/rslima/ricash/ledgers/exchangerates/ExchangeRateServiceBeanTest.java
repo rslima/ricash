@@ -2,6 +2,7 @@ package com.rslima.ricash.ledgers.exchangerates;
 
 import com.rslima.ricash.ledgers.MonetaryAmount;
 import com.rslima.ricash.ledgers.ProviderItemCounter;
+import com.rslima.ricash.users.UserRepository;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,6 +11,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -34,6 +38,9 @@ class ExchangeRateServiceBeanTest {
     private ExchangeRateRepository exchangeRateRepository;
 
     @Mock
+    private UserRepository userRepository;
+
+    @Mock
     private ExternalExchangeRateService externalExchangeRateService;
 
     private ExchangeRateServiceBean exchangeRateService;
@@ -41,6 +48,7 @@ class ExchangeRateServiceBeanTest {
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 
     private static final LocalDate DATE = LocalDate.of(2026, 1, 15);
+    private static final String USER = "user-1";
 
     /**
      * Frozen clock: "today" for the scheduled sweep is 2026-09-16 — a date
@@ -53,7 +61,7 @@ class ExchangeRateServiceBeanTest {
 
     @BeforeEach
     void setUp() {
-        exchangeRateService = new ExchangeRateServiceBean(exchangeRateRepository, externalExchangeRateService,
+        exchangeRateService = new ExchangeRateServiceBean(exchangeRateRepository, userRepository, externalExchangeRateService,
                 FIXED_CLOCK, new ProviderItemCounter(meterRegistry));
     }
 
@@ -63,30 +71,50 @@ class ExchangeRateServiceBeanTest {
         return counter == null ? 0 : counter.count();
     }
 
+    /** The repository's upserts return the stored row, whose source the SQL sets. */
+    private static ExchangeRate storedAs(ExchangeRate rate, String source) {
+        return new ExchangeRate(rate.id(), rate.fromCurrency(), rate.toCurrency(), rate.rate(),
+                rate.effectiveDate(), source, rate.createdAt());
+    }
+
+    private void stubSaveExternal() {
+        when(exchangeRateRepository.saveExternal(any()))
+                .thenAnswer(invocation -> storedAs(invocation.getArgument(0), ExchangeRate.EXTERNAL_API));
+    }
+
     // --- chart tests ---
 
     @Test
     void listPairs_delegatesToRepository() {
         var pairs = List.of(new CurrencyPair("GBP", "BRL"), new CurrencyPair("USD", "BRL"));
-        when(exchangeRateRepository.findDistinctPairs()).thenReturn(pairs);
+        when(exchangeRateRepository.findDistinctPairs(USER)).thenReturn(pairs);
 
-        assertThat(exchangeRateService.listPairs()).isEqualTo(pairs);
+        assertThat(exchangeRateService.listPairs(USER)).isEqualTo(pairs);
     }
 
     @Test
     void history_uppercasesThePair() {
         var since = LocalDate.of(2026, 1, 1);
         var rate = new ExchangeRate("id", "USD", "BRL", new BigDecimal("5.70"), DATE, "EXTERNAL_API", Instant.now());
-        when(exchangeRateRepository.findHistory("USD", "BRL", since)).thenReturn(List.of(rate));
+        when(exchangeRateRepository.findHistory(USER, "USD", "BRL", since)).thenReturn(List.of(rate));
 
-        assertThat(exchangeRateService.history("usd", "brl", since)).containsExactly(rate);
+        assertThat(exchangeRateService.history(USER, "usd", "brl", since)).containsExactly(rate);
+    }
+
+    @Test
+    void listRates_listsWhatTheUserSees() {
+        var pageable = PageRequest.of(0, 20);
+        var page = new PageImpl<>(List.<ExchangeRate>of(), pageable, 0);
+        when(exchangeRateRepository.findAll(USER, pageable)).thenReturn(page);
+
+        assertThat(exchangeRateService.listRates(USER, pageable)).isSameAs(page);
     }
 
     // --- getRate tests ---
 
     @Test
     void getRate_sameCurrency_returnsOne() {
-        var result = exchangeRateService.getRate("USD", "USD", DATE);
+        var result = exchangeRateService.getRate(USER, "USD", "USD", DATE);
 
         assertThat(result).contains(BigDecimal.ONE);
         verifyNoInteractions(exchangeRateRepository);
@@ -95,9 +123,9 @@ class ExchangeRateServiceBeanTest {
     @Test
     void getRate_directRate_returnsRate() {
         var rate = new ExchangeRate("id", "USD", "BRL", new BigDecimal("5.50"), DATE, "MANUAL", Instant.now());
-        when(exchangeRateRepository.findRate("USD", "BRL", DATE)).thenReturn(Optional.of(rate));
+        when(exchangeRateRepository.findRate(USER, "USD", "BRL", DATE)).thenReturn(Optional.of(rate));
 
-        var result = exchangeRateService.getRate("USD", "BRL", DATE);
+        var result = exchangeRateService.getRate(USER, "USD", "BRL", DATE);
 
         assertThat(result).contains(new BigDecimal("5.50"));
     }
@@ -105,10 +133,10 @@ class ExchangeRateServiceBeanTest {
     @Test
     void getRate_inverseRate_returnsCalculatedInverse() {
         var rate = new ExchangeRate("id", "BRL", "USD", new BigDecimal("5.00"), DATE, "MANUAL", Instant.now());
-        when(exchangeRateRepository.findRate("USD", "BRL", DATE)).thenReturn(Optional.empty());
-        when(exchangeRateRepository.findRate("BRL", "USD", DATE)).thenReturn(Optional.of(rate));
+        when(exchangeRateRepository.findRate(USER, "USD", "BRL", DATE)).thenReturn(Optional.empty());
+        when(exchangeRateRepository.findRate(USER, "BRL", "USD", DATE)).thenReturn(Optional.of(rate));
 
-        var result = exchangeRateService.getRate("USD", "BRL", DATE);
+        var result = exchangeRateService.getRate(USER, "USD", "BRL", DATE);
 
         assertThat(result).isPresent();
         assertThat(result.get()).isEqualByComparingTo(BigDecimal.ONE.divide(new BigDecimal("5.00"), 6, RoundingMode.HALF_UP));
@@ -116,24 +144,26 @@ class ExchangeRateServiceBeanTest {
 
     @Test
     void getRate_externalFallback_fetchesAndSavesRate() {
-        when(exchangeRateRepository.findRate("USD", "BRL", DATE)).thenReturn(Optional.empty());
-        when(exchangeRateRepository.findRate("BRL", "USD", DATE)).thenReturn(Optional.empty());
+        when(exchangeRateRepository.findRate(USER, "USD", "BRL", DATE)).thenReturn(Optional.empty());
+        when(exchangeRateRepository.findRate(USER, "BRL", "USD", DATE)).thenReturn(Optional.empty());
         when(externalExchangeRateService.fetchRate("USD", "BRL", DATE)).thenReturn(Optional.of(new BigDecimal("5.50")));
-        when(exchangeRateRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        stubSaveExternal();
 
-        var result = exchangeRateService.getRate("USD", "BRL", DATE);
+        var result = exchangeRateService.getRate(USER, "USD", "BRL", DATE);
 
         assertThat(result).contains(new BigDecimal("5.50"));
-        verify(exchangeRateRepository).save(any(ExchangeRate.class));
+        // Stored as shared provider data, never as the user's own rate.
+        verify(exchangeRateRepository).saveExternal(any(ExchangeRate.class));
+        verify(exchangeRateRepository, never()).saveManual(any(), any());
     }
 
     @Test
     void getRate_externalFails_returnsEmpty() {
-        when(exchangeRateRepository.findRate("USD", "BRL", DATE)).thenReturn(Optional.empty());
-        when(exchangeRateRepository.findRate("BRL", "USD", DATE)).thenReturn(Optional.empty());
+        when(exchangeRateRepository.findRate(USER, "USD", "BRL", DATE)).thenReturn(Optional.empty());
+        when(exchangeRateRepository.findRate(USER, "BRL", "USD", DATE)).thenReturn(Optional.empty());
         when(externalExchangeRateService.fetchRate("USD", "BRL", DATE)).thenReturn(Optional.empty());
 
-        var result = exchangeRateService.getRate("USD", "BRL", DATE);
+        var result = exchangeRateService.getRate(USER, "USD", "BRL", DATE);
 
         assertThat(result).isEmpty();
     }
@@ -144,7 +174,7 @@ class ExchangeRateServiceBeanTest {
     void convert_sameCurrency_returnsSameAmount() {
         var amount = new MonetaryAmount(BigDecimal.TEN, "USD");
 
-        var result = exchangeRateService.convert(amount, "USD", DATE);
+        var result = exchangeRateService.convert(USER, amount, "USD", DATE);
 
         assertThat(result).contains(amount);
     }
@@ -153,9 +183,9 @@ class ExchangeRateServiceBeanTest {
     void convert_rateAvailable_convertsAmount() {
         var amount = new MonetaryAmount(new BigDecimal("100.00"), "USD");
         var rate = new ExchangeRate("id", "USD", "BRL", new BigDecimal("5.50"), DATE, "MANUAL", Instant.now());
-        when(exchangeRateRepository.findRate("USD", "BRL", DATE)).thenReturn(Optional.of(rate));
+        when(exchangeRateRepository.findRate(USER, "USD", "BRL", DATE)).thenReturn(Optional.of(rate));
 
-        var result = exchangeRateService.convert(amount, "BRL", DATE);
+        var result = exchangeRateService.convert(USER, amount, "BRL", DATE);
 
         assertThat(result).isPresent();
         assertThat(result.get().amount()).isEqualByComparingTo(new BigDecimal("550.00"));
@@ -165,52 +195,104 @@ class ExchangeRateServiceBeanTest {
     @Test
     void convert_noRateAvailable_returnsEmpty() {
         var amount = new MonetaryAmount(BigDecimal.TEN, "USD");
-        when(exchangeRateRepository.findRate("USD", "BRL", DATE)).thenReturn(Optional.empty());
-        when(exchangeRateRepository.findRate("BRL", "USD", DATE)).thenReturn(Optional.empty());
+        when(exchangeRateRepository.findRate(USER, "USD", "BRL", DATE)).thenReturn(Optional.empty());
+        when(exchangeRateRepository.findRate(USER, "BRL", "USD", DATE)).thenReturn(Optional.empty());
         when(externalExchangeRateService.fetchRate("USD", "BRL", DATE)).thenReturn(Optional.empty());
 
-        var result = exchangeRateService.convert(amount, "BRL", DATE);
+        var result = exchangeRateService.convert(USER, amount, "BRL", DATE);
 
         assertThat(result).isEmpty();
     }
 
-    // --- saveRate tests ---
+    // --- saveManualRate tests ---
 
     @Test
-    void saveRate_validRate_savesAndReturns() {
-        when(exchangeRateRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    void saveManualRate_savesTheUsersOwnRate() {
+        when(exchangeRateRepository.saveManual(eq(USER), any()))
+                .thenAnswer(invocation -> storedAs(invocation.getArgument(1), ExchangeRate.MANUAL));
 
-        var result = exchangeRateService.saveRate("USD", "BRL", new BigDecimal("5.50"), DATE, "MANUAL");
+        var result = exchangeRateService.saveManualRate(USER, "usd", "brl", new BigDecimal("5.50"), DATE);
 
         assertThat(result.fromCurrency()).isEqualTo("USD");
         assertThat(result.toCurrency()).isEqualTo("BRL");
         assertThat(result.rate()).isEqualByComparingTo(new BigDecimal("5.500000"));
-        assertThat(result.source()).isEqualTo("MANUAL");
+        assertThat(result.source()).isEqualTo(ExchangeRate.MANUAL);
 
         var captor = ArgumentCaptor.forClass(ExchangeRate.class);
-        verify(exchangeRateRepository).save(captor.capture());
+        // The user row comes first: a manual rate is owned through users(id).
+        var inOrder = inOrder(userRepository, exchangeRateRepository);
+        inOrder.verify(userRepository).createIfAbsent(USER);
+        inOrder.verify(exchangeRateRepository).saveManual(eq(USER), captor.capture());
         assertThat(captor.getValue().id()).isNotNull();
+        assertThat(captor.getValue().rate().scale()).isEqualTo(6);
+        verify(exchangeRateRepository, never()).saveExternal(any());
     }
 
     @Test
-    void saveRate_sameCurrency_throws() {
-        assertThatThrownBy(() -> exchangeRateService.saveRate("USD", "USD", BigDecimal.ONE, DATE, "MANUAL"))
+    void saveManualRate_sameCurrency_throws() {
+        assertThatThrownBy(() -> exchangeRateService.saveManualRate(USER, "USD", "usd", BigDecimal.ONE, DATE))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("same currency");
+        verifyNoInteractions(exchangeRateRepository, userRepository);
     }
 
     @Test
-    void saveRate_zerorate_throws() {
-        assertThatThrownBy(() -> exchangeRateService.saveRate("USD", "BRL", BigDecimal.ZERO, DATE, "MANUAL"))
+    void saveManualRate_zeroRate_throws() {
+        assertThatThrownBy(() -> exchangeRateService.saveManualRate(USER, "USD", "BRL", BigDecimal.ZERO, DATE))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("positive");
     }
 
     @Test
-    void saveRate_negativeRate_throws() {
-        assertThatThrownBy(() -> exchangeRateService.saveRate("USD", "BRL", new BigDecimal("-1.5"), DATE, "MANUAL"))
+    void saveManualRate_negativeRate_throws() {
+        assertThatThrownBy(() -> exchangeRateService.saveManualRate(USER, "USD", "BRL", new BigDecimal("-1.5"), DATE))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("positive");
+    }
+
+    // --- deleteRate tests ---
+
+    private static ExchangeRate rateWithSource(String id, String source) {
+        return new ExchangeRate(id, "USD", "BRL", new BigDecimal("5.50"), DATE, source, Instant.now());
+    }
+
+    @Test
+    void deleteRate_ownManualRate_isDeleted() {
+        when(exchangeRateRepository.findVisibleById(USER, "mine"))
+                .thenReturn(Optional.of(rateWithSource("mine", ExchangeRate.MANUAL)));
+
+        exchangeRateService.deleteRate(USER, false, "mine");
+
+        verify(exchangeRateRepository).deleteById(USER, "mine");
+    }
+
+    @Test
+    void deleteRate_rateTheUserDoesNotSee_isNotFound() {
+        when(exchangeRateRepository.findVisibleById(USER, "theirs")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> exchangeRateService.deleteRate(USER, true, "theirs"))
+                .isInstanceOf(ExchangeRateNotFoundException.class);
+        verify(exchangeRateRepository, never()).deleteById(any(), any());
+    }
+
+    @Test
+    void deleteRate_providerRate_isForbiddenWithoutTheAdminRole() {
+        when(exchangeRateRepository.findVisibleById(USER, "shared"))
+                .thenReturn(Optional.of(rateWithSource("shared", ExchangeRate.EXTERNAL_API)));
+
+        assertThatThrownBy(() -> exchangeRateService.deleteRate(USER, false, "shared"))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(exchangeRateRepository, never()).deleteById(any(), any());
+    }
+
+    @Test
+    void deleteRate_providerRate_isDeletedByAnAdmin() {
+        when(exchangeRateRepository.findVisibleById(USER, "shared"))
+                .thenReturn(Optional.of(rateWithSource("shared", ExchangeRate.EXTERNAL_API)));
+
+        exchangeRateService.deleteRate(USER, true, "shared");
+
+        verify(exchangeRateRepository).deleteById(USER, "shared");
     }
 
     // --- refreshRate tests ---
@@ -218,7 +300,7 @@ class ExchangeRateServiceBeanTest {
     @Test
     void refreshRate_fetchesFromExternalAndSaves_bypassingDatabaseCache() {
         when(externalExchangeRateService.fetchRate("USD", "BRL", DATE)).thenReturn(Optional.of(new BigDecimal("5.75")));
-        when(exchangeRateRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        stubSaveExternal();
 
         var result = exchangeRateService.refreshRate("USD", "BRL", DATE);
 
@@ -227,14 +309,14 @@ class ExchangeRateServiceBeanTest {
         assertThat(result.get().source()).isEqualTo("EXTERNAL_API");
 
         // Force-refresh must not consult the database cache first.
-        verify(exchangeRateRepository, never()).findRate(any(), any(), any());
-        verify(exchangeRateRepository).save(any(ExchangeRate.class));
+        verify(exchangeRateRepository, never()).findRate(any(), any(), any(), any());
+        verify(exchangeRateRepository).saveExternal(any(ExchangeRate.class));
     }
 
     @Test
     void refreshRate_normalizesCurrencyCasing() {
         when(externalExchangeRateService.fetchRate("USD", "BRL", DATE)).thenReturn(Optional.of(new BigDecimal("5.75")));
-        when(exchangeRateRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        stubSaveExternal();
 
         var result = exchangeRateService.refreshRate("usd", "brl", DATE);
 
@@ -250,7 +332,7 @@ class ExchangeRateServiceBeanTest {
         var result = exchangeRateService.refreshRate("USD", "BRL", DATE);
 
         assertThat(result).isEmpty();
-        verify(exchangeRateRepository, never()).save(any());
+        verify(exchangeRateRepository, never()).saveExternal(any());
     }
 
     @Test
@@ -262,8 +344,6 @@ class ExchangeRateServiceBeanTest {
     }
 
     // --- refreshAllKnownRates tests ---
-    // Unstubbed findRate calls return Optional.empty(), i.e. "no rate stored
-    // for today yet" — the common case for the manual-rate guard.
 
     @Test
     void refreshAllKnownRates_refreshesEachExternalPairForToday() {
@@ -272,46 +352,17 @@ class ExchangeRateServiceBeanTest {
                 new CurrencyPair("EUR", "BRL")));
         when(externalExchangeRateService.fetchRate("USD", "BRL", TODAY)).thenReturn(Optional.of(new BigDecimal("5.75")));
         when(externalExchangeRateService.fetchRate("EUR", "BRL", TODAY)).thenReturn(Optional.of(new BigDecimal("6.10")));
-        when(exchangeRateRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        stubSaveExternal();
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isEqualTo(2);
         assertThat(items("exchange-rate-refresh", "refreshed")).isEqualTo(2);
 
         var captor = ArgumentCaptor.forClass(ExchangeRate.class);
-        verify(exchangeRateRepository, times(2)).save(captor.capture());
-        assertThat(captor.getAllValues()).allSatisfy(saved -> {
-            assertThat(saved.effectiveDate()).isEqualTo(TODAY);
-            assertThat(saved.source()).isEqualTo("EXTERNAL_API");
-        });
-    }
-
-    @Test
-    void refreshAllKnownRates_skipsPairWhoseTodayRateIsManual() {
-        when(exchangeRateRepository.findDistinctExternalPairs()).thenReturn(List.of(
-                new CurrencyPair("USD", "BRL")));
-        when(exchangeRateRepository.findRate("USD", "BRL", TODAY)).thenReturn(Optional.of(
-                new ExchangeRate("id", "USD", "BRL", new BigDecimal("5.60"), TODAY, "MANUAL", Instant.now())));
-
-        assertThat(exchangeRateService.refreshAllKnownRates()).isZero();
-        assertThat(items("exchange-rate-refresh", "skipped")).isEqualTo(1);
-
-        // The user's rate for today must survive the sweep untouched.
-        verifyNoInteractions(externalExchangeRateService);
-        verify(exchangeRateRepository, never()).save(any());
-    }
-
-    @Test
-    void refreshAllKnownRates_staleManualRate_doesNotBlockRefresh() {
-        // Only a manual rate FOR TODAY wins; an older manual row means the
-        // pair still needs today's external value.
-        when(exchangeRateRepository.findDistinctExternalPairs()).thenReturn(List.of(
-                new CurrencyPair("USD", "BRL")));
-        when(exchangeRateRepository.findRate("USD", "BRL", TODAY)).thenReturn(Optional.of(
-                new ExchangeRate("id", "USD", "BRL", new BigDecimal("5.60"), TODAY.minusDays(3), "MANUAL", Instant.now())));
-        when(externalExchangeRateService.fetchRate("USD", "BRL", TODAY)).thenReturn(Optional.of(new BigDecimal("5.75")));
-        when(exchangeRateRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-
-        assertThat(exchangeRateService.refreshAllKnownRates()).isEqualTo(1);
+        verify(exchangeRateRepository, times(2)).saveExternal(captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(saved -> assertThat(saved.effectiveDate()).isEqualTo(TODAY));
+        // Users' manual rates are separate rows: the sweep never looks them up.
+        verify(exchangeRateRepository, never()).findRate(any(), any(), any(), any());
+        assertThat(items("exchange-rate-refresh", "skipped")).isZero();
     }
 
     @Test
@@ -322,7 +373,7 @@ class ExchangeRateServiceBeanTest {
         when(externalExchangeRateService.fetchRate("USD", "BRL", TODAY))
                 .thenThrow(new IllegalStateException("boom"));
         when(externalExchangeRateService.fetchRate("EUR", "BRL", TODAY)).thenReturn(Optional.of(new BigDecimal("6.10")));
-        when(exchangeRateRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        stubSaveExternal();
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isEqualTo(1);
         assertThat(items("exchange-rate-refresh", "failed")).isEqualTo(1);
@@ -337,7 +388,7 @@ class ExchangeRateServiceBeanTest {
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isZero();
         assertThat(items("exchange-rate-refresh", "unavailable")).isEqualTo(1);
-        verify(exchangeRateRepository, never()).save(any());
+        verify(exchangeRateRepository, never()).saveExternal(any());
     }
 
     @Test
@@ -376,7 +427,7 @@ class ExchangeRateServiceBeanTest {
         verify(exchangeRateRepository).updateExternalRate("usd-dec1", new BigDecimal("5.568600"));
         verify(exchangeRateRepository, never()).updateExternalRate(eq("usd-jan12"), any());
         verify(exchangeRateRepository, never()).updateExternalRate(eq("eur-dec1"), any());
-        verify(exchangeRateRepository, never()).save(any());
+        verify(exchangeRateRepository, never()).saveExternal(any());
     }
 
     @Test
@@ -394,11 +445,11 @@ class ExchangeRateServiceBeanTest {
     }
 
     @Test
-    void refetchStoredRates_rateMadeManualMeanwhile_isLeftAlone() {
+    void refetchStoredRates_rateDeletedMeanwhile_countsUnchanged() {
         when(exchangeRateRepository.findAllExternal()).thenReturn(List.of(external("usd", "USD", "BRL", "5.0", DATE)));
         when(externalExchangeRateService.fetchRates("USD", "BRL", List.of(DATE)))
                 .thenReturn(Map.of(DATE, new BigDecimal("5.5")));
-        // The guarded update matches nothing: the row is MANUAL now.
+        // The update matches nothing: an admin deleted the row since it was read.
         when(exchangeRateRepository.updateExternalRate("usd", new BigDecimal("5.500000"))).thenReturn(0);
 
         assertThat(exchangeRateService.refetchStoredRates()).isEqualTo(new StoredRatesRefetch(1, 0, 1, 0));

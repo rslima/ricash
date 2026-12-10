@@ -12,80 +12,77 @@ import java.util.Optional;
 
 /**
  * Service for managing currency exchange rates and conversions.
+ *
+ * <p>Provider rates (source EXTERNAL_API) are shared market data. Manual rates
+ * belong to the user who entered them: a user's lookups, lists and charts see
+ * the provider rates plus their own manual rates, never another user's.
  */
 public interface ExchangeRateService {
 
     /**
-     * Gets the exchange rate for converting from one currency to another on a specific date.
-     * If no rate is found for the exact pair, attempts to find the inverse rate.
+     * Gets the rate for converting from one currency to another on a date, for
+     * the given user: the latest rate on or before the date among the provider
+     * rates and the user's manual rates (the user's own rate wins on the same
+     * day). When no direct rate exists the inverse pair's is inverted; when
+     * neither exists the rate is fetched from the provider and stored as a
+     * shared provider rate.
      *
-     * @param fromCurrency source currency code
-     * @param toCurrency target currency code
-     * @param date the date for which to get the rate
      * @return the exchange rate if available
      */
-    Optional<BigDecimal> getRate(String fromCurrency, String toCurrency, LocalDate date);
+    Optional<BigDecimal> getRate(String userId, String fromCurrency, String toCurrency, LocalDate date);
 
     /**
-     * Converts a monetary amount from one currency to another using the rate for the given date.
+     * Converts a monetary amount from one currency to another using the user's
+     * rate for the given date (see {@link #getRate}).
      *
-     * @param amount the amount to convert
-     * @param toCurrency target currency code
-     * @param date the date for which to use the exchange rate
      * @return the converted amount, or empty if no rate is available
      */
-    Optional<MonetaryAmount> convert(MonetaryAmount amount, String toCurrency, LocalDate date);
+    Optional<MonetaryAmount> convert(String userId, MonetaryAmount amount, String toCurrency, LocalDate date);
 
     /**
-     * Saves or updates an exchange rate.
-     *
-     * @param fromCurrency source currency code
-     * @param toCurrency target currency code
-     * @param rate the conversion rate
-     * @param effectiveDate the date this rate becomes effective
-     * @param source the source of this rate (e.g., "API", "MANUAL")
-     * @return the saved exchange rate
+     * Saves one user's manual rate, normalizing currency codes and validating
+     * the pair and value. A rate the user already entered for the pair and day
+     * is replaced. Only that user sees it.
      */
-    ExchangeRate saveRate(String fromCurrency, String toCurrency, BigDecimal rate, LocalDate effectiveDate, String source);
+    ExchangeRate saveManualRate(String userId, String fromCurrency, String toCurrency, BigDecimal rate, LocalDate effectiveDate);
 
-    /**
-     * Saves a user-entered rate (source "MANUAL"), normalizing currency codes
-     * and validating the pair and value.
-     */
-    ExchangeRate saveManualRate(String fromCurrency, String toCurrency, BigDecimal rate, LocalDate effectiveDate);
-
-    /** Every directed pair with at least one stored rate, for the chart's pair picker. */
-    List<CurrencyPair> listPairs();
+    /** Every directed pair with at least one rate the user sees, for the chart's pair picker. */
+    List<CurrencyPair> listPairs(String userId);
 
     /**
      * One pair's rates in date order from {@code since} on (all of them when
-     * null), for the exchange-rate chart. Currency codes are matched
-     * case-insensitively.
+     * null), one per day, for the exchange-rate chart. Currency codes are
+     * matched case-insensitively.
      */
-    List<ExchangeRate> history(String fromCurrency, String toCurrency, LocalDate since);
+    List<ExchangeRate> history(String userId, String fromCurrency, String toCurrency, LocalDate since);
 
-    /** Lists all stored rates, newest first. */
-    Page<ExchangeRate> listRates(Pageable pageable);
+    /** Lists the rates the user sees, newest first. */
+    Page<ExchangeRate> listRates(String userId, Pageable pageable);
 
-    /** Deletes a stored rate. */
-    void deleteRate(String id);
+    /**
+     * Deletes a rate: one of the user's own manual rates, or, for an admin, a
+     * provider rate.
+     *
+     * @throws ExchangeRateNotFoundException when the user does not see the rate
+     * @throws org.springframework.security.access.AccessDeniedException when a
+     *         user without the admin role deletes a provider rate
+     */
+    void deleteRate(String userId, boolean admin, String id);
 
     /**
      * Force-fetches the exchange rate from the external provider, ignoring any
-     * value already cached in the database, and persists (upserts) the result.
-     * Used by the "fetch from external API" action in the UI.
+     * value already stored, and upserts the result as a provider rate. Users'
+     * manual rates for that day are left alone. Backs the admin-only
+     * "fetch from external API" action.
      *
-     * @param fromCurrency source currency code
-     * @param toCurrency target currency code
-     * @param date the date for which to fetch the rate
      * @return the saved rate, or empty if the external provider had no rate
      */
     Optional<ExchangeRate> refreshRate(String fromCurrency, String toCurrency, LocalDate date);
 
     /**
-     * Refreshes today's external rate for every distinct currency pair already
-     * stored in exchange_rates, continuing past per-pair failures. Used by the
-     * scheduled daily refresh.
+     * Refreshes today's provider rate for every pair the provider has served
+     * before, continuing past per-pair failures. Used by the scheduled daily
+     * refresh.
      *
      * @return the number of pairs successfully refreshed
      */
@@ -94,8 +91,8 @@ public interface ExchangeRateService {
     /**
      * Re-fetches every stored provider rate (source EXTERNAL_API) from the
      * external provider, one request per currency pair over all its dates,
-     * and overwrites the rates whose value changed. MANUAL rates are never
-     * touched, including one the user enters while the re-fetch runs.
+     * and overwrites the rates whose value changed. Manual rates are never
+     * touched.
      */
     StoredRatesRefetch refetchStoredRates();
 }

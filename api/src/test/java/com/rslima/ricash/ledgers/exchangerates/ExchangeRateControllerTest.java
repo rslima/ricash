@@ -10,6 +10,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -29,6 +30,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -70,7 +72,7 @@ class ExchangeRateControllerTest {
 
     @Test
     void createExchangeRate_routesThroughService() throws Exception {
-        when(exchangeRateService.saveManualRate(eq("usd"), eq("brl"), any(), eq(LocalDate.of(2026, 1, 30))))
+        when(exchangeRateService.saveManualRate(eq(USER), eq("usd"), eq("brl"), any(), eq(LocalDate.of(2026, 1, 30))))
                 .thenReturn(testRate());
 
         mockMvc.perform(post("/v1/exchange-rates")
@@ -85,11 +87,39 @@ class ExchangeRateControllerTest {
     }
 
     @Test
+    void fetchExchangeRate_admin_savesTheProviderRate() throws Exception {
+        var fetched = new ExchangeRate("rate-2", "USD", "BRL", new BigDecimal("5.750000"),
+                LocalDate.of(2026, 1, 30), ExchangeRate.EXTERNAL_API, Instant.now());
+        when(exchangeRateService.refreshRate("USD", "BRL", LocalDate.of(2026, 1, 30))).thenReturn(Optional.of(fetched));
+
+        mockMvc.perform(post("/v1/exchange-rates/fetch")
+                        .with(adminJwtFor(USER))
+                        .contentType("application/json")
+                        .accept(JSON_API_VALUE)
+                        .content("{\"fromCurrency\":\"USD\",\"toCurrency\":\"BRL\",\"date\":\"2026-01-30\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.id", is("rate-2")))
+                .andExpect(jsonPath("$.data.attributes.source", is("EXTERNAL_API")));
+    }
+
+    @Test
+    void fetchExchangeRate_withoutTheAdminRole_isForbidden() throws Exception {
+        mockMvc.perform(post("/v1/exchange-rates/fetch")
+                        .with(jwtFor(USER))
+                        .contentType("application/json")
+                        .accept(JSON_API_VALUE)
+                        .content("{\"fromCurrency\":\"USD\",\"toCurrency\":\"BRL\",\"date\":\"2026-01-30\"}"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(exchangeRateService);
+    }
+
+    @Test
     void fetchExchangeRate_notAvailable_returns404() throws Exception {
         when(exchangeRateService.refreshRate(any(), any(), any())).thenReturn(Optional.empty());
 
         mockMvc.perform(post("/v1/exchange-rates/fetch")
-                        .with(jwtFor(USER))
+                        .with(adminJwtFor(USER))
                         .contentType("application/json")
                         .accept(JSON_API_VALUE)
                         .content("{\"fromCurrency\":\"USD\",\"toCurrency\":\"BRL\",\"date\":\"2026-01-30\"}"))
@@ -152,17 +182,44 @@ class ExchangeRateControllerTest {
     }
 
     @Test
-    void deleteExchangeRate_routesThroughService() throws Exception {
+    void deleteExchangeRate_routesThroughServiceWithTheCallersRole() throws Exception {
         mockMvc.perform(delete("/v1/exchange-rates/rate-1")
                         .with(jwtFor(USER)).accept(JSON_API_VALUE))
                 .andExpect(status().isNoContent());
+        verify(exchangeRateService).deleteRate(USER, false, "rate-1");
 
-        verify(exchangeRateService).deleteRate("rate-1");
+        mockMvc.perform(delete("/v1/exchange-rates/rate-2")
+                        .with(adminJwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isNoContent());
+        verify(exchangeRateService).deleteRate(USER, true, "rate-2");
+    }
+
+    @Test
+    void deleteExchangeRate_refusedByTheService_isForbidden() throws Exception {
+        // The service refuses a provider rate to a non-admin; the security
+        // filter answers that with the same 403 as the admin URL rules.
+        doThrow(new AccessDeniedException("admin only"))
+                .when(exchangeRateService).deleteRate(USER, false, "shared");
+
+        mockMvc.perform(delete("/v1/exchange-rates/shared")
+                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deleteExchangeRate_unknownRate_returns404() throws Exception {
+        doThrow(new ExchangeRateNotFoundException("missing"))
+                .when(exchangeRateService).deleteRate(USER, false, "missing");
+
+        mockMvc.perform(delete("/v1/exchange-rates/missing")
+                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors[0].status", is("404")));
     }
 
     @Test
     void listExchangeRates_returnsPagedRates() throws Exception {
-        when(exchangeRateService.listRates(any()))
+        when(exchangeRateService.listRates(eq(USER), any()))
                 .thenReturn(new PageImpl<>(List.of(testRate()), PageRequest.of(0, 20), 1));
 
         mockMvc.perform(get("/v1/exchange-rates")
@@ -174,7 +231,7 @@ class ExchangeRateControllerTest {
 
     @Test
     void listPairs_returnsEachPairWithAStableId() throws Exception {
-        when(exchangeRateService.listPairs())
+        when(exchangeRateService.listPairs(USER))
                 .thenReturn(List.of(new CurrencyPair("EUR", "BRL"), new CurrencyPair("USD", "BRL")));
 
         mockMvc.perform(get("/v1/exchange-rates/pairs")
@@ -189,7 +246,7 @@ class ExchangeRateControllerTest {
 
     @Test
     void history_returnsThePairsSeriesFromTheSinceDate() throws Exception {
-        when(exchangeRateService.history("usd", "brl", LocalDate.of(2026, 1, 1))).thenReturn(List.of(testRate()));
+        when(exchangeRateService.history(USER, "usd", "brl", LocalDate.of(2026, 1, 1))).thenReturn(List.of(testRate()));
 
         mockMvc.perform(get("/v1/exchange-rates/history")
                         .param("fromCurrency", "usd")
@@ -204,7 +261,7 @@ class ExchangeRateControllerTest {
 
     @Test
     void history_withoutSince_readsTheWholeSeries() throws Exception {
-        when(exchangeRateService.history("USD", "BRL", null)).thenReturn(List.of());
+        when(exchangeRateService.history(USER, "USD", "BRL", null)).thenReturn(List.of());
 
         mockMvc.perform(get("/v1/exchange-rates/history")
                         .param("fromCurrency", "USD")
@@ -213,7 +270,7 @@ class ExchangeRateControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data", hasSize(0)));
 
-        verify(exchangeRateService).history("USD", "BRL", null);
+        verify(exchangeRateService).history(USER, "USD", "BRL", null);
     }
 
     @Test
