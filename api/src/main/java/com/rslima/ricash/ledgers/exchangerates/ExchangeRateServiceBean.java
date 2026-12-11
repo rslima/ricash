@@ -191,19 +191,36 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
     @Override
     public int refreshAllKnownRates() {
         final LocalDate today = LocalDate.now(clock);
+        final LocalDate yesterday = today.minusDays(1);
         List<CurrencyPair> pairs = exchangeRateRepository.findDistinctExternalPairs();
         log.info("Refreshing exchange rates for {} known currency pair(s)", pairs.size());
 
         int refreshed = 0;
         for (CurrencyPair pair : pairs) {
+            final String from = pair.fromCurrency();
+            final String to = pair.toCurrency();
             try {
-                // refreshRate already warns when the provider has no rate.
-                if (refreshRate(pair.fromCurrency(), pair.toCurrency(), today).isPresent()) {
-                    refreshed++;
-                    providerItems.count(Job.EXCHANGE_RATE_REFRESH, Result.REFRESHED);
-                } else {
-                    providerItems.count(Job.EXCHANGE_RATE_REFRESH, Result.UNAVAILABLE);
+                // One request covers both days. EODHD dates bars by UTC day, so
+                // today's is still moving when the sweep runs (21:00 UTC);
+                // yesterday's has closed since, and replaces the value the
+                // previous run stored.
+                Map<LocalDate, BigDecimal> rates =
+                    externalExchangeRateService.fetchRates(from, to, List.of(yesterday, today));
+                BigDecimal settled = rates.get(yesterday);
+                if (settled != null) {
+                    exchangeRateRepository.saveExternal(newRate(from, to, settled, yesterday));
                 }
+                BigDecimal current = rates.get(today);
+                if (current == null) {
+                    log.warn("External provider returned no rate for {} -> {} on {}", from, to, today);
+                    providerItems.count(Job.EXCHANGE_RATE_REFRESH, Result.UNAVAILABLE);
+                    continue;
+                }
+                ExchangeRate saved = exchangeRateRepository.saveExternal(newRate(from, to, current, today));
+                log.info("Refreshed external rate {} -> {} = {} on {}{}", from, to, saved.rate(), today,
+                    settled == null ? "" : " (" + yesterday + " settled at " + settled + ")");
+                refreshed++;
+                providerItems.count(Job.EXCHANGE_RATE_REFRESH, Result.REFRESHED);
             } catch (RuntimeException e) {
                 log.warn("Failed to refresh rate {} -> {}: {}",
                     pair.fromCurrency(), pair.toCurrency(), e.getMessage());
