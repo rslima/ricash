@@ -98,7 +98,7 @@ class PaginationLinksGoldenTest {
     }
 
     @Test
-    void transactionList_linksCarryNullFiltersAsBefore() throws Exception {
+    void transactionList_withoutFilters_linksAreUrlsWithoutTheUnsetFilters() throws Exception {
         var transaction = new Transaction("tx-1", LocalDate.of(2026, 1, 10), Instant.now(), "Salary", List.of(), List.of());
         var page = new PageImpl<>(List.of(transaction), PageRequest.of(0, 20), 25);
         when(transactionService.listLedgerTransactions(any(), any(), any())).thenReturn(page);
@@ -107,13 +107,25 @@ class PaginationLinksGoldenTest {
                         .with(jwtFor(USER)).accept(JSON_API_VALUE))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.meta.page.totalElements", is(25)))
-                // The null filter params make these links URI templates - pinned as-is.
-                .andExpect(jsonPath("$.links.self.href",
-                        is("http://localhost/v1/ledgers/main/transactions?page%5Bnumber%5D=0&page%5Bsize%5D=20%7B&accountId,description,year,month%7D")))
-                .andExpect(jsonPath("$.links.self.meta.isTemplated", is(true)))
-                .andExpect(jsonPath("$.links.next.href",
-                        is("http://localhost/v1/ledgers/main/transactions?page%5Bnumber%5D=1&page%5Bsize%5D=20%7B&accountId,description,year,month%7D")))
-                .andExpect(jsonPath("$.links.last.href",
-                        is("http://localhost/v1/ledgers/main/transactions?page%5Bnumber%5D=1&page%5Bsize%5D=20%7B&accountId,description,year,month%7D")));
+                // Unset filters are left out, not rendered as a URI template.
+                .andExpect(jsonPath("$.links.self", is("http://localhost/v1/ledgers/main/transactions?page%5Bnumber%5D=0&page%5Bsize%5D=20")))
+                .andExpect(jsonPath("$.links.next", is("http://localhost/v1/ledgers/main/transactions?page%5Bnumber%5D=1&page%5Bsize%5D=20")))
+                .andExpect(jsonPath("$.links.last", is("http://localhost/v1/ledgers/main/transactions?page%5Bnumber%5D=1&page%5Bsize%5D=20")));
+    }
+
+    @Test
+    void transactionList_withSomeFilters_linksKeepTheSetOnesOnly() throws Exception {
+        var transaction = new Transaction("tx-1", LocalDate.of(2026, 1, 10), Instant.now(), "Salary", List.of(), List.of());
+        var page = new PageImpl<>(List.of(transaction), PageRequest.of(0, 20), 25);
+        when(transactionService.searchByDescription(any(), any(), any(), any())).thenReturn(page);
+
+        mockMvc.perform(get("/v1/ledgers/main/transactions")
+                        .param("year", "2026").param("description", "Salary")
+                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.links.self",
+                        is("http://localhost/v1/ledgers/main/transactions?page%5Bnumber%5D=0&page%5Bsize%5D=20&description=Salary&year=2026")))
+                .andExpect(jsonPath("$.links.next",
+                        is("http://localhost/v1/ledgers/main/transactions?page%5Bnumber%5D=1&page%5Bsize%5D=20&description=Salary&year=2026")));
     }
 }
