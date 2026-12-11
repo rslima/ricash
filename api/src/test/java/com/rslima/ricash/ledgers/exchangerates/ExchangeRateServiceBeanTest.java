@@ -56,6 +56,7 @@ class ExchangeRateServiceBeanTest {
      * to LocalDate.now() cannot silently pass.
      */
     private static final LocalDate TODAY = LocalDate.of(2026, 9, 16);
+    private static final LocalDate YESTERDAY = TODAY.minusDays(1);
     private static final Clock FIXED_CLOCK =
             Clock.fixed(Instant.parse("2026-09-16T12:00:00Z"), ZoneOffset.UTC);
 
@@ -428,20 +429,30 @@ class ExchangeRateServiceBeanTest {
     // --- refreshAllKnownRates tests ---
 
     @Test
-    void refreshAllKnownRates_refreshesEachExternalPairForToday() {
+    void refreshAllKnownRates_refreshesTodayAndSettlesYesterday_inOneRequestPerPair() {
         when(exchangeRateRepository.findDistinctExternalPairs()).thenReturn(List.of(
                 new CurrencyPair("USD", "BRL"),
                 new CurrencyPair("EUR", "BRL")));
-        when(externalExchangeRateService.fetchRate("USD", "BRL", TODAY)).thenReturn(Optional.of(new BigDecimal("5.75")));
-        when(externalExchangeRateService.fetchRate("EUR", "BRL", TODAY)).thenReturn(Optional.of(new BigDecimal("6.10")));
+        when(externalExchangeRateService.fetchRates("USD", "BRL", List.of(YESTERDAY, TODAY))).thenReturn(Map.of(
+                YESTERDAY, new BigDecimal("5.700000"),
+                TODAY, new BigDecimal("5.750000")));
+        // No bar for yesterday: only today's rate is stored.
+        when(externalExchangeRateService.fetchRates("EUR", "BRL", List.of(YESTERDAY, TODAY)))
+                .thenReturn(Map.of(TODAY, new BigDecimal("6.100000")));
         stubSaveExternal();
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isEqualTo(2);
         assertThat(items("exchange-rate-refresh", "refreshed")).isEqualTo(2);
 
         var captor = ArgumentCaptor.forClass(ExchangeRate.class);
-        verify(exchangeRateRepository, times(2)).saveExternal(captor.capture());
-        assertThat(captor.getAllValues()).allSatisfy(saved -> assertThat(saved.effectiveDate()).isEqualTo(TODAY));
+        verify(exchangeRateRepository, times(3)).saveExternal(captor.capture());
+        assertThat(captor.getAllValues())
+                .extracting(r -> r.fromCurrency() + "->" + r.toCurrency() + " " + r.effectiveDate() + " " + r.rate())
+                .containsExactly(
+                        "USD->BRL " + YESTERDAY + " 5.700000",
+                        "USD->BRL " + TODAY + " 5.750000",
+                        "EUR->BRL " + TODAY + " 6.100000");
+        verify(externalExchangeRateService, never()).fetchRate(any(), any(), any());
         // Users' manual rates are separate rows: the sweep never looks them up.
         verify(exchangeRateRepository, never()).findRate(any(), any(), any(), any());
         assertThat(items("exchange-rate-refresh", "skipped")).isZero();
@@ -452,9 +463,10 @@ class ExchangeRateServiceBeanTest {
         when(exchangeRateRepository.findDistinctExternalPairs()).thenReturn(List.of(
                 new CurrencyPair("USD", "BRL"),
                 new CurrencyPair("EUR", "BRL")));
-        when(externalExchangeRateService.fetchRate("USD", "BRL", TODAY))
+        when(externalExchangeRateService.fetchRates("USD", "BRL", List.of(YESTERDAY, TODAY)))
                 .thenThrow(new IllegalStateException("boom"));
-        when(externalExchangeRateService.fetchRate("EUR", "BRL", TODAY)).thenReturn(Optional.of(new BigDecimal("6.10")));
+        when(externalExchangeRateService.fetchRates("EUR", "BRL", List.of(YESTERDAY, TODAY)))
+                .thenReturn(Map.of(TODAY, new BigDecimal("6.100000")));
         stubSaveExternal();
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isEqualTo(1);
@@ -466,7 +478,7 @@ class ExchangeRateServiceBeanTest {
     void refreshAllKnownRates_pairWithoutExternalRate_isNotCounted() {
         when(exchangeRateRepository.findDistinctExternalPairs()).thenReturn(List.of(
                 new CurrencyPair("USD", "XXX")));
-        when(externalExchangeRateService.fetchRate("USD", "XXX", TODAY)).thenReturn(Optional.empty());
+        when(externalExchangeRateService.fetchRates("USD", "XXX", List.of(YESTERDAY, TODAY))).thenReturn(Map.of());
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isZero();
         assertThat(items("exchange-rate-refresh", "unavailable")).isEqualTo(1);

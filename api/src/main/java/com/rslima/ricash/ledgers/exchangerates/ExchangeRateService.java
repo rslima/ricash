@@ -81,7 +81,9 @@ public interface ExchangeRateService {
 
     /**
      * Refreshes today's provider rate for every pair the provider has served
-     * before, continuing past per-pair failures. Used by the scheduled daily
+     * before, and replaces yesterday's with that day's final close (the
+     * previous run stored it before the day ended), in one provider request
+     * per pair. Continues past per-pair failures. Used by the scheduled daily
      * refresh.
      *
      * @return the number of pairs successfully refreshed
