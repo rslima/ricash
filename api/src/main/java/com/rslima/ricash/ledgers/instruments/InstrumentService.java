@@ -19,9 +19,22 @@ public interface InstrumentService {
 
     List<Instrument> listAllByLedger(String userId, String ledgerSlug);
 
+    /**
+     * Creates an ACTIVE instrument. The ISIN is stored uppercase, blank as none.
+     *
+     * @throws PriceListingLimitException when its ISIN and currency would be a
+     *         listing beyond the user's {@code listings-per-user}
+     */
     Instrument create(String userId, String ledgerSlug, String symbol, String name, InstrumentType type,
                       String currency, String market, String isin);
 
+    /**
+     * Replaces an instrument's fields. The ISIN is stored uppercase, blank as none.
+     *
+     * @throws PriceListingLimitException when the update makes it fetch a listing
+     *         it did not (a new ISIN or currency, or reactivation) beyond the
+     *         user's {@code listings-per-user}
+     */
     Instrument update(String userId, String ledgerSlug, String instrumentId, String symbol, String name,
                       InstrumentType type, String currency, String market, String isin, InstrumentStatus status);
 

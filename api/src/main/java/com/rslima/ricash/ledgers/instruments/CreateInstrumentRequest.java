@@ -11,5 +11,5 @@ public record CreateInstrumentRequest(
         @NotNull InstrumentType type,
         @NotBlank @Pattern(regexp = CurrencyCode.ANY_CASE, message = CurrencyCode.ANY_CASE_MESSAGE) String currency,
         String market,
-        String isin
+        @Isin String isin
 ) {}

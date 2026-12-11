@@ -66,7 +66,7 @@ class InstrumentPriceServiceBeanTest {
     void setUp() {
         priceService = new InstrumentPriceServiceBean(
                 instrumentPriceRepository, instrumentRepository, new LedgerAccess(ledgerRepository),
-                eodhdPriceService, new InstrumentPriceProviderProperties(null, null, 0L), CLOCK,
+                eodhdPriceService, new InstrumentPriceProviderProperties(null, null, 0L, null), CLOCK,
                 new ProviderItemCounter(meterRegistry));
     }
 
@@ -308,7 +308,7 @@ class InstrumentPriceServiceBeanTest {
     void refreshAllActivePrices_interrupted_abortsSweepAndRestoresFlag() {
         var throttled = new InstrumentPriceServiceBean(
                 instrumentPriceRepository, instrumentRepository, new LedgerAccess(ledgerRepository),
-                eodhdPriceService, new InstrumentPriceProviderProperties(null, null, 5L), CLOCK,
+                eodhdPriceService, new InstrumentPriceProviderProperties(null, null, 5L, null), CLOCK,
                 new ProviderItemCounter(meterRegistry));
         when(instrumentRepository.findAllActiveWithIsinSystemWide()).thenReturn(List.of(
                 instrumentWithIsin("instr-1", "ISIN000000A1"),

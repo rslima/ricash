@@ -57,7 +57,7 @@ class EodhdPriceServiceTest {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         service = new EodhdPriceService(builder.build(),
-                new InstrumentPriceProviderProperties(null, TOKEN, null), FIXED_CLOCK);
+                new InstrumentPriceProviderProperties(null, TOKEN, null, null), FIXED_CLOCK);
     }
 
     /** One search row per "CODE|EXCHANGE|CURRENCY|ISIN|isPrimary" spec (last three may be "null"). */
@@ -417,7 +417,7 @@ class EodhdPriceServiceTest {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer tokenlessServer = MockRestServiceServer.bindTo(builder).build();
         EodhdPriceService tokenless = new EodhdPriceService(builder.build(),
-                new InstrumentPriceProviderProperties(null, null, null), FIXED_CLOCK);
+                new InstrumentPriceProviderProperties(null, null, null, null), FIXED_CLOCK);
 
         assertThat(tokenless.fetchQuotes(ISIN, "USD", null)).isEmpty();
         tokenlessServer.verify(); // no HTTP call was attempted

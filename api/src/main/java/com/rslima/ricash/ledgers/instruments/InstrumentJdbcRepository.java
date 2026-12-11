@@ -85,6 +85,15 @@ public class InstrumentJdbcRepository implements InstrumentRepository {
     }
 
     @Override
+    public Set<PriceListing> findActivePriceListingsOfUser(String userId, String excludedInstrumentId) {
+        return Set.copyOf(jdbcClient.sql(sqlFiles.load("instruments/find-active-price-listings-of-user.sql"))
+            .param("userId", userId)
+            .param("excludedInstrumentId", excludedInstrumentId)
+            .query((rs, rowNum) -> new PriceListing(rs.getString("isin"), rs.getString("currency")))
+            .list());
+    }
+
+    @Override
     public Instrument save(Instrument instrument) {
         final var id = instrument.id() != null ? instrument.id() : UuidCreator.getTimeOrderedEpoch().toString();
         final var createdAt = instrument.createdAt() != null ? instrument.createdAt() : Instant.now();

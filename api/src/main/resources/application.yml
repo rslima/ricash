@@ -132,6 +132,10 @@ ricash:
       allowed-origins: http://localhost:5173,http://localhost:3000
   instrument-prices:
     api-token: ${EODHD_API_TOKEN:}
+    # Distinct ISIN/currency listings a user's active instruments may fetch
+    # prices for, across all their ledgers. The daily refresh spends one or two
+    # EODHD calls on each listing, from the quota every user shares.
+    listings-per-user: 50
   exchange-rates:
     api-token: ${EODHD_API_TOKEN:}
     # Provider lookups users' conversions may trigger per day (a conversion
