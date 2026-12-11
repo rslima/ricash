@@ -1,6 +1,7 @@
 import { apiClient } from "./client"
 import type {
   JsonApiListResponse,
+  JsonApiResource,
   JsonApiResponse,
   EnvelopeResource,
   EnvelopeAllocationResource,
@@ -8,8 +9,9 @@ import type {
   EnvelopeType,
   EnvelopeStatus,
 } from "./types"
+import { attributesWithId } from "./jsonapi"
 
-// Plain JSON report types served by the budget endpoints (not JSON:API)
+// The budget report types, flattened from their JSON:API documents (see attributesWithId)
 /** One envelope-month, in the envelope's currency (spending counts in it too). */
 export interface EnvelopeBalance {
   envelopeId: string
@@ -139,11 +141,16 @@ export async function getBudgetSummary(
   year: number,
   month: number
 ): Promise<BudgetSummary> {
-  return apiClient.get(`/ledgers/${ledgerSlug}/budget`, { year, month })
+  const document: JsonApiResponse<JsonApiResource<"budget-summaries", Omit<BudgetSummary, "id">>> =
+    await apiClient.get(`/ledgers/${ledgerSlug}/budget`, { year, month })
+  return attributesWithId(document)
 }
 
 export async function getEnvelopeMappings(
   ledgerSlug: string
 ): Promise<Record<string, string>> {
-  return apiClient.get(`/ledgers/${ledgerSlug}/envelope-mappings`)
+  const document: JsonApiResponse<
+    JsonApiResource<"envelope-mappings", { envelopeIdByAccountId: Record<string, string> }>
+  > = await apiClient.get(`/ledgers/${ledgerSlug}/envelope-mappings`)
+  return document.data.attributes.envelopeIdByAccountId
 }

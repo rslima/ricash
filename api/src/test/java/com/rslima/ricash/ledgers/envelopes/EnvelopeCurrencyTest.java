@@ -130,11 +130,11 @@ class EnvelopeCurrencyTest {
         String body = budget();
 
         // BRL: 1000 - 500 allocated to Groceries; USD: 200 - 30 allocated to Trip
-        Map<String, Object> byCurrency = JsonPath.read(body, "$.toBeBudgetedByCurrency");
+        Map<String, Object> byCurrency = JsonPath.read(body, "$.data.attributes.toBeBudgetedByCurrency");
         assertThat(byCurrency.keySet()).containsExactly("BRL", "USD");
         assertThat(amount(byCurrency.get("BRL"))).isEqualByComparingTo("500.00");
         assertThat(amount(byCurrency.get("USD"))).isEqualByComparingTo("170.00");
-        assertThat(amount(JsonPath.read(body, "$.toBeBudgeted"))).isEqualByComparingTo("500.00");
+        assertThat(amount(JsonPath.read(body, "$.data.attributes.toBeBudgeted"))).isEqualByComparingTo("500.00");
     }
 
     @Test
@@ -195,7 +195,7 @@ class EnvelopeCurrencyTest {
 
     private Map<String, Object> balanceOf(String envelopeId) throws Exception {
         List<Map<String, Object>> balances = JsonPath.read(budget(),
-                "$.envelopeBalances[?(@.envelopeId == '" + envelopeId + "')]");
+                "$.data.attributes.envelopeBalances[?(@.envelopeId == '" + envelopeId + "')]");
         assertThat(balances).hasSize(1);
         return balances.getFirst();
     }

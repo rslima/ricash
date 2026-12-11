@@ -1,5 +1,13 @@
 import { apiClient } from "./client"
-import type { JsonApiListResponse, JsonApiResponse, TransactionResource, CategoryTransactionResource, PaginationParams } from "./types"
+import type {
+  JsonApiListResponse,
+  JsonApiResource,
+  JsonApiResponse,
+  TransactionResource,
+  CategoryTransactionResource,
+  PaginationParams,
+} from "./types"
+import { attributesWithId } from "./jsonapi"
 
 export type TransactionFilters = PaginationParams & {
   accountId?: string
@@ -97,7 +105,9 @@ export async function getMonthlyReport(
   year: number,
   month: number
 ): Promise<MonthlyReport> {
-  return apiClient.get(`/ledgers/${ledgerSlug}/transactions/monthly-report`, { year, month })
+  const document: JsonApiResponse<JsonApiResource<"monthly-reports", Omit<MonthlyReport, "id">>> =
+    await apiClient.get(`/ledgers/${ledgerSlug}/transactions/monthly-report`, { year, month })
+  return attributesWithId(document)
 }
 
 export interface MonthlyExpenseBreakdown {
@@ -112,7 +122,9 @@ export async function getMonthlyExpenseBreakdown(
   year: number,
   month: number
 ): Promise<MonthlyExpenseBreakdown> {
-  return apiClient.get(`/ledgers/${ledgerSlug}/transactions/monthly-expense-breakdown`, { year, month })
+  const document: JsonApiResponse<JsonApiResource<"monthly-expense-breakdowns", Omit<MonthlyExpenseBreakdown, "id">>> =
+    await apiClient.get(`/ledgers/${ledgerSlug}/transactions/monthly-expense-breakdown`, { year, month })
+  return attributesWithId(document)
 }
 
 export interface MonthlyIncomeBreakdown {
@@ -127,11 +139,15 @@ export async function getMonthlyIncomeBreakdown(
   year: number,
   month: number
 ): Promise<MonthlyIncomeBreakdown> {
-  return apiClient.get(`/ledgers/${ledgerSlug}/transactions/monthly-income-breakdown`, { year, month })
+  const document: JsonApiResponse<JsonApiResource<"monthly-income-breakdowns", Omit<MonthlyIncomeBreakdown, "id">>> =
+    await apiClient.get(`/ledgers/${ledgerSlug}/transactions/monthly-income-breakdown`, { year, month })
+  return attributesWithId(document)
 }
 
 export async function getTransactionDescriptions(ledgerSlug: string): Promise<string[]> {
-  return apiClient.get(`/ledgers/${ledgerSlug}/transactions/descriptions`)
+  const document: JsonApiResponse<JsonApiResource<"transaction-descriptions", { descriptions: string[] }>> =
+    await apiClient.get(`/ledgers/${ledgerSlug}/transactions/descriptions`)
+  return document.data.attributes.descriptions
 }
 
 export async function getTransactionTemplates(ledgerSlug: string): Promise<TransactionResource[]> {
