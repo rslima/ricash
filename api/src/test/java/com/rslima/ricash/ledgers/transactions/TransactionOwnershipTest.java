@@ -19,6 +19,7 @@ import static com.rslima.ricash.testsupport.WebTestConfiguration.jwtFor;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -177,10 +178,13 @@ class TransactionOwnershipTest {
                         .param("page[size]", "1")
                         .with(jwtFor(OWNER)).accept(JSON_API_VALUE))
                 .andExpect(status().isOk())
-                // Unset filters stay as a URI template, exactly as on the
-                // unfiltered list (pinned by PaginationLinksGoldenTest).
-                .andExpect(jsonPath("$.links.self.href", containsString("accountId=acc-a-cash")))
-                .andExpect(jsonPath("$.links.last.href", containsString("accountId=acc-a-cash")));
+                // Plain URLs: the set filter is kept, the unset ones are left
+                // out rather than rendered as a URI template
+                // (pinned by PaginationLinksGoldenTest).
+                .andExpect(jsonPath("$.links.self", containsString("accountId=acc-a-cash")))
+                .andExpect(jsonPath("$.links.self", not(containsString("description"))))
+                .andExpect(jsonPath("$.links.last", containsString("accountId=acc-a-cash")))
+                .andExpect(jsonPath("$.links.last", not(containsString("{"))));
     }
 
     private static String transactionBody(String debitAccount, String creditAccount, String amount,

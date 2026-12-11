@@ -2,6 +2,7 @@ package com.rslima.ricash.web;
 
 import org.springframework.data.domain.Page;
 import org.springframework.hateoas.EntityModel;
+import org.springframework.hateoas.Link;
 import org.springframework.hateoas.PagedModel;
 import org.springframework.stereotype.Component;
 
@@ -34,19 +35,32 @@ public class PagedModels {
                         page.getTotalElements(),
                         page.getTotalPages()));
 
-        pagedModel.add(linkTo(pageInvocation.apply(page.getNumber())).withSelfRel());
-        pagedModel.add(linkTo(pageInvocation.apply(0)).withRel("first"));
+        pagedModel.add(link(pageInvocation.apply(page.getNumber())).withSelfRel());
+        pagedModel.add(link(pageInvocation.apply(0)).withRel("first"));
 
         if (page.getTotalPages() > 0) {
-            pagedModel.add(linkTo(pageInvocation.apply(page.getTotalPages() - 1)).withRel("last"));
+            pagedModel.add(link(pageInvocation.apply(page.getTotalPages() - 1)).withRel("last"));
         }
         if (page.hasNext()) {
-            pagedModel.add(linkTo(pageInvocation.apply(page.getNumber() + 1)).withRel("next"));
+            pagedModel.add(link(pageInvocation.apply(page.getNumber() + 1)).withRel("next"));
         }
         if (page.hasPrevious()) {
-            pagedModel.add(linkTo(pageInvocation.apply(page.getNumber() - 1)).withRel("prev"));
+            pagedModel.add(link(pageInvocation.apply(page.getNumber() - 1)).withRel("prev"));
         }
 
         return pagedModel;
+    }
+
+    /**
+     * The link to one page: the invocation's concrete URI, which leaves out
+     * every parameter the invocation left null. The builder's own link
+     * ({@code withRel}) would add those as a URI template
+     * ({@code ...&page[size]=20{&description,year,month}}) that a client
+     * following it as-is requests with the braces in it, and
+     * {@code Link.expand()} would drop them but encode the already-encoded URI
+     * a second time ({@code page%255Bnumber%255D}).
+     */
+    private static Link link(Object invocation) {
+        return Link.of(linkTo(invocation).toUriComponentsBuilder().build().toUriString());
     }
 }
