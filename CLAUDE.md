@@ -155,6 +155,7 @@ Services start automatically with `spring-boot:run` via spring-boot-docker-compo
 - Backend base path: `/v1/` (the frontend proxy exposes it as `/api/v1/`)
 - Pagination: query params `page[number]` and `page[size]` (default size 20; instrument prices default 50, category drill-downs 200; capped at 500)
 - Response format: JSON:API with HATEOAS links (self/first/last/next/prev on lists)
+- Computed results (balance summary, monthly report and breakdowns, budget, envelope mappings, transaction descriptions) are single-resource documents too: a `*Resource` with `@JsonApiTypeForClass` and an `@JsonApiId` (the ledger slug, or the period as `YYYY-MM`), returned as `EntityModel.of(...)`; `ReportDocumentsTest` pins them. The frontend flattens them in its `api/` functions (`api/jsonapi.ts` `attributesWithId`), so hooks and pages see plain objects
 - Error format: JSON:API error documents from `GlobalExceptionHandler` (404 not-found, 409 conflicts and constraint violations, 400 bad input/validation, 500 unexpected), including Spring MVC's own errors. Each error's `id` is the request id, also sent as the `X-Request-Id` header (exposed to CORS clients)
 
 ## Key Technologies
@@ -165,7 +166,6 @@ Services start automatically with `spring-boot:run` via spring-boot-docker-compo
 
 ## Known Follow-ups (out of scope so far, confirm before "fixing")
 - Instrument prices have no per-user limit on EODHD calls: any user can create any number of instruments with any ISIN text (not checked for format or check digit), and the daily price refresh spends one or two calls (search, then end-of-day bars) on each distinct ISIN/currency listing. Exchange-rate lookups are limited (`ProviderLookupBudget`); instruments are not yet
-- Several report endpoints serve plain JSON DTOs (BalanceSummary, MonthlyReport, BudgetSummary, envelope-account maps) under the JSON:API media type
 - Account `status` cannot be changed after creation (`UpdateAccountRequest` has no status field) — possibly intentional
 - Exchange-rate sweep enrollment is permanent: once a pair has an EXTERNAL_API row it is refreshed daily forever (opt-out = an admin deletes its EXTERNAL_API rows). Any user can enroll a pair (two ISO 4217 codes, within their daily lookups): a conversion with no stored rate fetches and stores one. Each directed pair costs one EODHD call per day (two when only the inverse ticker has data) — no batching per base currency, and inverse duplicates (USD→BRL and BRL→USD) each count. The calls share the token's daily quota with the instrument-price refresh (the EOD Historical Data plan allows 100,000 a day, `eodhd_daily_call_limit` in `infra/variables.tf`; the free plan allowed 20 and one year of forex history); batching would need an ExternalExchangeRateService API change
 - EODHD dates forex bars by UTC day and the current day's bar keeps moving until the day ends; the sweep stores it at 18:00 BRT (21:00 UTC) and only the manual stored-rate re-fetch settles it afterwards

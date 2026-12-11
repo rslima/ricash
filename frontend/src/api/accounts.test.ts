@@ -1,5 +1,13 @@
 import { describe, it, expect, vi } from "vitest"
-import { getAccounts, getAccount, createAccount, updateAccount, deleteAccount, copyAccounts } from "./accounts"
+import {
+  getAccounts,
+  getAccount,
+  createAccount,
+  updateAccount,
+  deleteAccount,
+  copyAccounts,
+  getBalanceSummary,
+} from "./accounts"
 import { apiClient } from "./client"
 import type { JsonApiListResponse, JsonApiResponse, AccountResource } from "./types"
 import { makeAccount } from "@/test/fixtures"
@@ -42,6 +50,19 @@ describe("getAccounts", () => {
       "page[number]": 0,
       "page[size]": 10,
     })
+  })
+})
+
+describe("getBalanceSummary", () => {
+  it("flattens the balance-summary document", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      data: { type: "balance-summaries", id: "ledger-1", attributes: { balanceByCurrency: { BRL: 1250.5 } } },
+    })
+
+    const result = await getBalanceSummary("ledger-1")
+
+    expect(apiClient.get).toHaveBeenCalledWith("/ledgers/ledger-1/accounts/balance-summary")
+    expect(result).toEqual({ id: "ledger-1", balanceByCurrency: { BRL: 1250.5 } })
   })
 })
 

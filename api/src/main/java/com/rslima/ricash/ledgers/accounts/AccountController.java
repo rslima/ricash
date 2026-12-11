@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import org.springframework.http.MediaType;
 
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
@@ -107,14 +106,13 @@ public class AccountController {
                 .toList());
     }
 
-    @GetMapping(value = "/balance-summary", produces = { MediaType.APPLICATION_JSON_VALUE, JSON_API_VALUE })
-    public ResponseEntity<BalanceSummaryResource> getBalanceSummary(
+    @GetMapping("/balance-summary")
+    public EntityModel<BalanceSummaryResource> getBalanceSummary(
             @PathVariable String ledgerSlug,
             JwtAuthenticationToken principal) {
 
         var summary = accountService.getBalanceSummary(authenticatedUser.userId(principal), ledgerSlug);
-        var resource = new BalanceSummaryResource(ledgerSlug, summary.balanceByCurrency());
-        return ResponseEntity.ok(resource);
+        return EntityModel.of(new BalanceSummaryResource(ledgerSlug, summary.balanceByCurrency()));
     }
 
     @DeleteMapping("/{accountId}")

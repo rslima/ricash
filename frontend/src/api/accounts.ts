@@ -1,7 +1,8 @@
 import { apiClient } from "./client"
-import type { JsonApiListResponse, JsonApiResponse, AccountResource, PaginationParams } from "./types"
+import type { JsonApiListResponse, JsonApiResource, JsonApiResponse, AccountResource, PaginationParams } from "./types"
+import { attributesWithId } from "./jsonapi"
 
-// Plain JSON report type served by the balance-summary endpoint (not JSON:API)
+// The balance-summary report, flattened from its JSON:API document (see attributesWithId)
 export interface BalanceSummary {
   id: string
   balanceByCurrency: Record<string, number>
@@ -66,5 +67,7 @@ export async function copyAccounts(
 }
 
 export async function getBalanceSummary(ledgerSlug: string): Promise<BalanceSummary> {
-  return apiClient.get(`/ledgers/${ledgerSlug}/accounts/balance-summary`)
+  const document: JsonApiResponse<JsonApiResource<"balance-summaries", Omit<BalanceSummary, "id">>> =
+    await apiClient.get(`/ledgers/${ledgerSlug}/accounts/balance-summary`)
+  return attributesWithId(document)
 }

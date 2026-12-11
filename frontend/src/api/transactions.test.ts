@@ -7,6 +7,9 @@ import {
   deleteTransaction,
   getTransactionDescriptions,
   getTransactionTemplates,
+  getMonthlyReport,
+  getMonthlyExpenseBreakdown,
+  getMonthlyIncomeBreakdown,
 } from "./transactions"
 import { apiClient } from "./client"
 import type { JsonApiListResponse, JsonApiResponse, TransactionResource } from "./types"
@@ -138,13 +141,62 @@ describe("deleteTransaction", () => {
 })
 
 describe("getTransactionDescriptions", () => {
-  it("fetches distinct descriptions", async () => {
-    vi.mocked(apiClient.get).mockResolvedValueOnce(["Groceries", "Rent"])
+  it("returns the descriptions from the document", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      data: { type: "transaction-descriptions", id: "my-ledger", attributes: { descriptions: ["Groceries", "Rent"] } },
+    })
 
     const result = await getTransactionDescriptions("my-ledger")
 
     expect(apiClient.get).toHaveBeenCalledWith("/ledgers/my-ledger/transactions/descriptions")
     expect(result).toEqual(["Groceries", "Rent"])
+  })
+})
+
+describe("monthly reports", () => {
+  it("flattens the monthly-report document", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      data: {
+        type: "monthly-reports",
+        id: "2026-03",
+        attributes: { year: 2026, month: 3, incomeByCurrency: { BRL: 5000 }, expensesByCurrency: { BRL: 1200 } },
+      },
+    })
+
+    const result = await getMonthlyReport("my-ledger", 2026, 3)
+
+    expect(apiClient.get).toHaveBeenCalledWith("/ledgers/my-ledger/transactions/monthly-report", { year: 2026, month: 3 })
+    expect(result).toEqual({
+      id: "2026-03",
+      year: 2026,
+      month: 3,
+      incomeByCurrency: { BRL: 5000 },
+      expensesByCurrency: { BRL: 1200 },
+    })
+  })
+
+  it("flattens both breakdown documents", async () => {
+    vi.mocked(apiClient.get)
+      .mockResolvedValueOnce({
+        data: {
+          type: "monthly-expense-breakdowns",
+          id: "2026-03",
+          attributes: { year: 2026, month: 3, expensesByAccountId: { "acc-food": 300 } },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          type: "monthly-income-breakdowns",
+          id: "2026-03",
+          attributes: { year: 2026, month: 3, incomeByAccountId: { "acc-salary": 5000 } },
+        },
+      })
+
+    const expenses = await getMonthlyExpenseBreakdown("my-ledger", 2026, 3)
+    const income = await getMonthlyIncomeBreakdown("my-ledger", 2026, 3)
+
+    expect(expenses).toEqual({ id: "2026-03", year: 2026, month: 3, expensesByAccountId: { "acc-food": 300 } })
+    expect(income).toEqual({ id: "2026-03", year: 2026, month: 3, incomeByAccountId: { "acc-salary": 5000 } })
   })
 })
 

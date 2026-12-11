@@ -11,7 +11,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.PagedModel;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -76,10 +75,11 @@ public class TransactionController {
     }
 
     @GetMapping("/descriptions")
-    public List<String> getDistinctDescriptions(
+    public EntityModel<TransactionDescriptionsResource> getDistinctDescriptions(
             @PathVariable String ledgerSlug,
             JwtAuthenticationToken principal) {
-        return transactionService.getDistinctDescriptions(authenticatedUser.userId(principal), ledgerSlug);
+        return EntityModel.of(new TransactionDescriptionsResource(ledgerSlug,
+                transactionService.getDistinctDescriptions(authenticatedUser.userId(principal), ledgerSlug)));
     }
 
     @GetMapping("/templates")
@@ -94,8 +94,8 @@ public class TransactionController {
         return CollectionModel.of(resources);
     }
 
-    @GetMapping(value = "/monthly-report", produces = { MediaType.APPLICATION_JSON_VALUE, JSON_API_VALUE })
-    public ResponseEntity<MonthlyReportResource> getMonthlyReport(
+    @GetMapping("/monthly-report")
+    public EntityModel<MonthlyReportResource> getMonthlyReport(
             @PathVariable String ledgerSlug,
             @RequestParam int year,
             @RequestParam int month,
@@ -109,11 +109,11 @@ public class TransactionController {
                 report.incomeByCurrency(),
                 report.expensesByCurrency()
         );
-        return ResponseEntity.ok(resource);
+        return EntityModel.of(resource);
     }
 
-    @GetMapping(value = "/monthly-expense-breakdown", produces = { MediaType.APPLICATION_JSON_VALUE, JSON_API_VALUE })
-    public ResponseEntity<MonthlyExpenseBreakdownResource> getMonthlyExpenseBreakdown(
+    @GetMapping("/monthly-expense-breakdown")
+    public EntityModel<MonthlyExpenseBreakdownResource> getMonthlyExpenseBreakdown(
             @PathVariable String ledgerSlug,
             @RequestParam int year,
             @RequestParam int month,
@@ -126,11 +126,11 @@ public class TransactionController {
                 breakdown.month(),
                 breakdown.expensesByAccountId()
         );
-        return ResponseEntity.ok(resource);
+        return EntityModel.of(resource);
     }
 
-    @GetMapping(value = "/monthly-income-breakdown", produces = { MediaType.APPLICATION_JSON_VALUE, JSON_API_VALUE })
-    public ResponseEntity<MonthlyIncomeBreakdownResource> getMonthlyIncomeBreakdown(
+    @GetMapping("/monthly-income-breakdown")
+    public EntityModel<MonthlyIncomeBreakdownResource> getMonthlyIncomeBreakdown(
             @PathVariable String ledgerSlug,
             @RequestParam int year,
             @RequestParam int month,
@@ -143,7 +143,7 @@ public class TransactionController {
                 breakdown.month(),
                 breakdown.incomeByAccountId()
         );
-        return ResponseEntity.ok(resource);
+        return EntityModel.of(resource);
     }
 
     @GetMapping("/category-transactions")

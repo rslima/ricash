@@ -195,28 +195,30 @@ describe("setEnvelopeAccounts", () => {
 })
 
 describe("getBudgetSummary", () => {
-  it("fetches budget summary", async () => {
-    const mockSummary: BudgetSummary = {
-      id: "budget-1",
+  it("flattens the budget-summary document", async () => {
+    const summary: BudgetSummary = {
+      id: "2026-03",
       periodYear: 2026,
       periodMonth: 3,
       toBeBudgeted: 2000,
       toBeBudgetedByCurrency: { USD: 2000, BRL: 150 },
       envelopeBalances: [],
     }
-    vi.mocked(apiClient.get).mockResolvedValueOnce(mockSummary)
+    const { id, ...attributes } = summary
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { type: "budget-summaries", id, attributes } })
 
     const result = await getBudgetSummary("my-ledger", 2026, 3)
 
     expect(apiClient.get).toHaveBeenCalledWith("/ledgers/my-ledger/budget", { year: 2026, month: 3 })
-    expect(result.toBeBudgeted).toBe(2000)
-    expect(result.toBeBudgetedByCurrency).toEqual({ USD: 2000, BRL: 150 })
+    expect(result).toEqual(summary)
   })
 })
 
 describe("getEnvelopeMappings", () => {
-  it("fetches all envelope mappings", async () => {
-    vi.mocked(apiClient.get).mockResolvedValueOnce({ "acc-1": "env-1" })
+  it("returns the envelope id by account id from the document", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      data: { type: "envelope-mappings", id: "my-ledger", attributes: { envelopeIdByAccountId: { "acc-1": "env-1" } } },
+    })
 
     const result = await getEnvelopeMappings("my-ledger")
 

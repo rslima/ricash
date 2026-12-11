@@ -115,7 +115,7 @@ class EnvelopeCreditsTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         List<Map<String, Object>> balances = JsonPath.read(body,
-                "$.envelopeBalances[?(@.envelopeId == '" + envelopeId + "')]");
+                "$.data.attributes.envelopeBalances[?(@.envelopeId == '" + envelopeId + "')]");
         assertThat(balances).hasSize(1);
         return balances.getFirst();
     }
