@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.instruments;
 
+import com.rslima.ricash.configuration.InstrumentPriceProviderProperties;
 import com.rslima.ricash.ledgers.LedgerRef;
 import com.rslima.ricash.ledgers.LedgerAccess;
 import com.rslima.ricash.ledgers.LedgerNotFoundException;
@@ -18,10 +19,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -48,11 +51,15 @@ class InstrumentServiceBeanTest {
     private static final String LEDGER_ID = "ledger-id";
     private static final String LEDGER_SLUG = "test-ledger";
     private static final String INSTRUMENT_ID = "instrument-id";
+    private static final int LISTING_LIMIT = 2;
+    private static final Set<PriceListing> LISTINGS_AT_LIMIT = Set.of(
+            new PriceListing("US0378331005", "USD"), new PriceListing("IE00B4L5Y983", "USD"));
 
     @BeforeEach
     void setUp() {
         instrumentService = new InstrumentServiceBean(instrumentRepository, instrumentPriceRepository,
-                new LedgerAccess(ledgerRepository), CLOCK);
+                new LedgerAccess(ledgerRepository), new InstrumentPriceProviderProperties(null, null, null, LISTING_LIMIT),
+                CLOCK);
     }
 
     private void givenLedgerExists() {
@@ -240,6 +247,115 @@ class InstrumentServiceBeanTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("itself");
         verify(instrumentRepository, never()).save(any());
+    }
+
+    // --- ISIN normalization and the per-user listing limit ---
+
+    private void givenNewSymbol() {
+        givenLedgerExists();
+        when(instrumentRepository.findByLedgerIdAndSymbol(any(), any())).thenReturn(Optional.empty());
+    }
+
+    private void givenSavesEcho() {
+        when(instrumentRepository.save(any(Instrument.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    private Instrument existing(String isin, String currency, InstrumentStatus status) {
+        return new Instrument(INSTRUMENT_ID, LEDGER_ID, "PETR4", "Petrobras PN", InstrumentType.STOCK, currency, "B3",
+                isin, status, Instant.now());
+    }
+
+    @Test
+    void create_storesTheIsinUppercaseAndStripped_andBlankAsNone() {
+        givenNewSymbol();
+        givenSavesEcho();
+
+        var withIsin = instrumentService.create(USER_ID, LEDGER_SLUG, "PETR4", "Petrobras PN", InstrumentType.STOCK,
+                "BRL", "B3", " brpetracnpr6 ");
+        var blank = instrumentService.create(USER_ID, LEDGER_SLUG, "VALE3", "Vale ON", InstrumentType.STOCK,
+                "BRL", "B3", "  ");
+
+        assertThat(withIsin.isin()).isEqualTo("BRPETRACNPR6");
+        assertThat(blank.isin()).isNull();
+    }
+
+    @Test
+    void create_newListingAtTheLimit_throwsWithoutSaving() {
+        givenNewSymbol();
+        when(instrumentRepository.findActivePriceListingsOfUser(anyString(), anyString())).thenReturn(LISTINGS_AT_LIMIT);
+
+        assertThatThrownBy(() -> instrumentService.create(USER_ID, LEDGER_SLUG, "PETR4", "Petrobras PN",
+                InstrumentType.STOCK, "BRL", "B3", "BRPETRACNPR6"))
+                .isInstanceOf(PriceListingLimitException.class)
+                .hasMessageContaining("2 ISINs");
+        verify(instrumentRepository, never()).save(any());
+    }
+
+    @Test
+    void create_listingTheUserAlreadyFetches_isAllowedAtTheLimit() {
+        givenNewSymbol();
+        givenSavesEcho();
+        when(instrumentRepository.findActivePriceListingsOfUser(anyString(), anyString())).thenReturn(LISTINGS_AT_LIMIT);
+
+        var created = instrumentService.create(USER_ID, LEDGER_SLUG, "AAPL", "Apple", InstrumentType.STOCK,
+                "usd", "NASDAQ", "us0378331005");
+
+        assertThat(created.isin()).isEqualTo("US0378331005");
+    }
+
+    @Test
+    void create_withoutIsin_isAllowedAtTheLimit() {
+        givenNewSymbol();
+        givenSavesEcho();
+
+        instrumentService.create(USER_ID, LEDGER_SLUG, "PETR4", "Petrobras PN", InstrumentType.STOCK, "BRL", "B3", null);
+
+        verify(instrumentRepository, never()).findActivePriceListingsOfUser(any(), any());
+        verify(instrumentRepository).save(any());
+    }
+
+    @Test
+    void update_keepingItsListing_isAllowedOverTheLimit() {
+        givenLedgerExists();
+        when(instrumentRepository.findById(LEDGER_ID, INSTRUMENT_ID))
+                .thenReturn(Optional.of(existing("BRPETRACNPR6", "BRL", InstrumentStatus.ACTIVE)));
+        when(instrumentRepository.update(any(Instrument.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        instrumentService.update(USER_ID, LEDGER_SLUG, INSTRUMENT_ID, "PETR4", "Renamed", InstrumentType.STOCK,
+                "brl", "B3", "brpetracnpr6", InstrumentStatus.ACTIVE);
+
+        verify(instrumentRepository, never()).findActivePriceListingsOfUser(any(), any());
+        verify(instrumentRepository).update(any());
+    }
+
+    @Test
+    void update_reactivatingAtTheLimit_throwsWithoutWriting() {
+        givenLedgerExists();
+        when(instrumentRepository.findById(LEDGER_ID, INSTRUMENT_ID))
+                .thenReturn(Optional.of(existing("BRPETRACNPR6", "BRL", InstrumentStatus.INACTIVE)));
+        when(instrumentRepository.findActivePriceListingsOfUser(USER_ID, INSTRUMENT_ID)).thenReturn(LISTINGS_AT_LIMIT);
+
+        assertThatThrownBy(() -> instrumentService.update(USER_ID, LEDGER_SLUG, INSTRUMENT_ID, "PETR4", "Petrobras PN",
+                InstrumentType.STOCK, "BRL", "B3", "BRPETRACNPR6", InstrumentStatus.ACTIVE))
+                .isInstanceOf(PriceListingLimitException.class);
+        verify(instrumentRepository, never()).update(any());
+    }
+
+    @Test
+    void update_changingTheIsinAtTheLimit_throws_butRemovingItIsAllowed() {
+        givenLedgerExists();
+        when(instrumentRepository.findById(LEDGER_ID, INSTRUMENT_ID))
+                .thenReturn(Optional.of(existing("BRPETRACNPR6", "BRL", InstrumentStatus.ACTIVE)));
+        when(instrumentRepository.findActivePriceListingsOfUser(USER_ID, INSTRUMENT_ID)).thenReturn(LISTINGS_AT_LIMIT);
+        when(instrumentRepository.update(any(Instrument.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThatThrownBy(() -> instrumentService.update(USER_ID, LEDGER_SLUG, INSTRUMENT_ID, "PETR4", "Petrobras PN",
+                InstrumentType.STOCK, "BRL", "B3", "BRVALEACNOR0", InstrumentStatus.ACTIVE))
+                .isInstanceOf(PriceListingLimitException.class);
+
+        var updated = instrumentService.update(USER_ID, LEDGER_SLUG, INSTRUMENT_ID, "PETR4", "Petrobras PN",
+                InstrumentType.STOCK, "BRL", "B3", "", InstrumentStatus.ACTIVE);
+        assertThat(updated.isin()).isNull();
     }
 
     private LedgerRef createTestLedger() {

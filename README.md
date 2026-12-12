@@ -22,7 +22,7 @@ Personal finance manager built on double-entry bookkeeping. Ricash tracks ledger
 - **Envelope budgeting**: envelopes mapped to accounts, monthly allocations, rollover with clamp-at-zero carry, budget summary and to-be-budgeted math. Each envelope budgets in its own currency, spending paid in another currency included; to-be-budgeted is shown per currency. Refunds lower an expense envelope's spending, and income envelopes track the income received.
 - **Reports**: balance summary, monthly report, income and expense breakdowns, category drill-downs.
 - **Exchange rates**: EODHD forex end-of-day rates shared by every user, kept fresh by a daily refresh sweep, plus each user's own manual rates, which only they see and which win over the provider rate on the same day. Admins can fetch a rate on demand and re-fetch every stored provider rate. A conversion with no stored rate asks the provider only for ISO 4217 currency codes, and at most 25 times a day per user and 1,000 across all users (`ricash.exchange-rates.user-lookups-per-day`, `lookups-per-day`).
-- **Instruments and portfolio**: holdings, historical prices, portfolio positions, on-demand and daily price fetch by ISIN from EODHD.
+- **Instruments and portfolio**: holdings, historical prices, portfolio positions, on-demand and daily price fetch by ISIN from EODHD. ISINs are checked (format and check digit), and a user's active instruments fetch prices for at most 50 distinct ISIN/currency listings (`ricash.instrument-prices.listings-per-user`); instruments without an ISIN take manual prices without limit.
 - **Auth**: OpenID Connect login in the frontend, JWT resource server in the backend. Keycloak in development, Auth0 in production.
 
 ## Prerequisites

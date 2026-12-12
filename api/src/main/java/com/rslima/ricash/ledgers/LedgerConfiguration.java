@@ -103,8 +103,11 @@ public class LedgerConfiguration {
     @Bean
     public InstrumentService instrumentService(InstrumentRepository instrumentRepository,
                                                InstrumentPriceRepository instrumentPriceRepository,
-                                               LedgerAccess ledgerAccess, Clock clock) {
-        return new InstrumentServiceBean(instrumentRepository, instrumentPriceRepository, ledgerAccess, clock);
+                                               LedgerAccess ledgerAccess,
+                                               InstrumentPriceProviderProperties instrumentPriceProviderProperties,
+                                               Clock clock) {
+        return new InstrumentServiceBean(instrumentRepository, instrumentPriceRepository, ledgerAccess,
+                instrumentPriceProviderProperties, clock);
     }
 
     @Bean

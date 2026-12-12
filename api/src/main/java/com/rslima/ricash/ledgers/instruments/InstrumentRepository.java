@@ -67,6 +67,16 @@ public interface InstrumentRepository {
     List<Instrument> findAllActiveWithIsinSystemWide();
 
     /**
+     * The distinct ISIN/currency listings the user's ACTIVE instruments with an
+     * ISIN fetch prices for, across all of the user's ledgers.
+     *
+     * @param userId the owner of the ledgers
+     * @param excludedInstrumentId an instrument left out (the one being written)
+     * @return the listings, ISIN and currency uppercase
+     */
+    Set<PriceListing> findActivePriceListingsOfUser(String userId, String excludedInstrumentId);
+
+    /**
      * Saves a new instrument.
      *
      * @param instrument the instrument to save
