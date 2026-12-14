@@ -57,6 +57,7 @@ import { LedgerSelector } from "@/components/LedgerSelector"
 import { CopyFromLedgerDialog } from "@/components/CopyFromLedgerDialog"
 import { buildTree, countTreeNodes, collectDescendantIds, type TreeNode } from "@/lib/tree"
 import { useExpandableTree } from "@/hooks/use-expandable-tree"
+import { inactiveAccountIds } from "@/lib/account-status"
 import type { EnvelopeResource, EnvelopeType, EnvelopeStatus } from "@/api/types"
 import { Plus, Trash2, MoreHorizontal, Pencil, ChevronRight, ChevronDown, FolderOpen, Link as LinkIcon, Copy } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -348,6 +349,9 @@ export function Envelopes() {
   const [editingEnvelope, setEditingEnvelope] = useState<EnvelopeResource | null>(null)
   const [managingEnvelope, setManagingEnvelope] = useState<EnvelopeResource | null>(null)
   const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([])
+  // Mapped when the dialog opened: an inactive account stays listed only then,
+  // so it can be unmapped (and does not vanish when unchecked).
+  const [initiallyMappedIds, setInitiallyMappedIds] = useState<string[]>([])
   const [formData, setFormData] = useState<EnvelopeFormData>({
     name: "",
     description: "",
@@ -384,7 +388,8 @@ export function Envelopes() {
     { "page[size]": 200 },
     isAuthenticated && !!selectedLedgerSlug
   )
-  const accounts = accountsQuery.data?.data ?? []
+  const accounts = useMemo(() => accountsQuery.data?.data ?? [], [accountsQuery.data])
+  const inactiveIds = useMemo(() => inactiveAccountIds(accounts), [accounts])
 
   const createEnvelopeMutation = useCreateEnvelope(selectedLedgerSlug ?? "")
   const updateEnvelopeMutation = useUpdateEnvelope(selectedLedgerSlug ?? "")
@@ -539,6 +544,7 @@ export function Envelopes() {
     try {
       const response = await getEnvelopeAccounts(selectedLedgerSlug, envelope.id)
       setSelectedAccountIds(response.accountIds)
+      setInitiallyMappedIds(response.accountIds)
       setIsAccountsDialogOpen(true)
     } catch (error) {
       handleError(error, "fetchFailed")
@@ -666,24 +672,26 @@ export function Envelopes() {
           </DialogHeader>
           <div className="max-h-96 overflow-y-auto py-4">
             <div className="space-y-2">
-              {accounts.map((account) => (
-                <div key={account.id} className="flex items-center space-x-2">
-                  <Checkbox
-                    id={account.id}
-                    checked={selectedAccountIds.includes(account.id)}
-                    onCheckedChange={() => toggleAccountSelection(account.id)}
-                  />
-                  <label
-                    htmlFor={account.id}
-                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-                  >
-                    {account.attributes.name}
-                    <span className="ml-2 text-muted-foreground">
-                      ({account.attributes.type} - {account.attributes.currency})
-                    </span>
-                  </label>
-                </div>
-              ))}
+              {accounts
+                .filter((account) => !inactiveIds.has(account.id) || initiallyMappedIds.includes(account.id))
+                .map((account) => (
+                  <div key={account.id} className="flex items-center space-x-2">
+                    <Checkbox
+                      id={account.id}
+                      checked={selectedAccountIds.includes(account.id)}
+                      onCheckedChange={() => toggleAccountSelection(account.id)}
+                    />
+                    <label
+                      htmlFor={account.id}
+                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                    >
+                      {account.attributes.name}
+                      <span className="ml-2 text-muted-foreground">
+                        ({account.attributes.type} - {account.attributes.currency})
+                      </span>
+                    </label>
+                  </div>
+                ))}
             </div>
           </div>
           <DialogFooter>

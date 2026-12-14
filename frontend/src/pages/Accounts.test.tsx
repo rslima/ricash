@@ -317,4 +317,55 @@ describe("Accounts", () => {
       })
     })
   })
+
+  describe("account status", () => {
+    beforeEach(() => {
+      vi.mocked(useAuth).mockReturnValue(
+        mockUseAuth({ isAuthenticated: true, user: mockAuthenticatedUser, accessToken: "test-token" })
+      )
+      vi.mocked(ledgersApi.getLedgers).mockResolvedValue({ data: [mockLedger] })
+    })
+
+    it("marks an inactive account, and the sub-accounts under it, as inactive", async () => {
+      const user = userEvent.setup()
+      vi.mocked(accountsApi.getAccounts).mockResolvedValue({
+        data: [
+          makeAccount({ id: "cards", attributes: { name: "Cards", status: "INACTIVE" } }),
+          makeAccount({ id: "old-card", attributes: { name: "Old Card", parentAccountId: "cards" } }),
+          makeAccount({ id: "checking", attributes: { name: "Checking" } }),
+        ],
+      })
+
+      renderAccounts()
+      await user.click(await screen.findByRole("button", { name: /expand/i }))
+
+      expect(await screen.findByText("Old Card")).toBeInTheDocument()
+      expect(screen.getAllByText("Inactive")).toHaveLength(2)
+    })
+
+    it("deactivates an account from the edit dialog, warning that its balance is not zero", async () => {
+      const user = userEvent.setup()
+      vi.mocked(accountsApi.getAccounts).mockResolvedValue({ data: [mockAccount] })
+      vi.mocked(accountsApi.updateAccount).mockResolvedValueOnce({ data: mockAccount })
+
+      renderAccounts()
+      await user.click(await screen.findByRole("button", { name: "Actions" }))
+      await user.click(await screen.findByRole("menuitem", { name: /edit/i }))
+
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+      await user.click(screen.getByLabelText("Status"))
+      await user.click(screen.getByRole("option", { name: "Inactive" }))
+      expect(screen.getByRole("alert")).toHaveTextContent("not zero")
+
+      await user.click(screen.getByRole("button", { name: "Save" }))
+
+      await waitFor(() => {
+        expect(accountsApi.updateAccount).toHaveBeenCalledWith(
+          "personal-finance",
+          mockAccount.id,
+          expect.objectContaining({ status: "INACTIVE" })
+        )
+      })
+    })
+  })
 })

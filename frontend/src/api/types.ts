@@ -61,11 +61,15 @@ export interface LedgerAttributes {
 
 export type LedgerResource = JsonApiResource<"ledgers", LedgerAttributes>
 
+/** INACTIVE: a closed account. It keeps its history and balance, and leaves the pickers for new entries. */
+export type AccountStatus = "ACTIVE" | "INACTIVE"
+
 export interface AccountAttributes {
   slug: string
   name: string
   type: "ASSET" | "LIABILITY" | "EQUITY" | "INCOME" | "EXPENSE"
   currency: string
+  status: AccountStatus
   balance: number
   description: string | null
   parentAccountId: string | null

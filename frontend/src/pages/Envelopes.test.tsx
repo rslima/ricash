@@ -405,5 +405,29 @@ describe("Envelopes", () => {
         ])
       })
     })
+
+    it("offers inactive accounts for mapping only while they are mapped", async () => {
+      const user = userEvent.setup()
+      mockLedgerWith(
+        [mockEnvelope],
+        [
+          makeAccount({ id: "checking", attributes: { name: "Checking" } }),
+          makeAccount({ id: "old-card", attributes: { name: "Old Card", status: "INACTIVE" } }),
+          makeAccount({ id: "closed", attributes: { name: "Closed Savings", status: "INACTIVE" } }),
+        ]
+      )
+      vi.mocked(envelopesApi.getEnvelopeAccounts).mockResolvedValueOnce({ accountIds: ["old-card"] })
+
+      renderEnvelopes()
+      await user.click(await screen.findByRole("button", { name: "Actions" }))
+      await user.click(await screen.findByRole("menuitem", { name: "Manage Accounts" }))
+      await screen.findByText("Manage Accounts for Groceries")
+
+      expect(screen.getAllByRole("checkbox")).toHaveLength(2)
+      expect(screen.queryByText("Closed Savings")).not.toBeInTheDocument()
+      // Unchecking the mapped inactive account keeps it listed.
+      await user.click(screen.getByRole("checkbox", { name: /Old Card/ }))
+      expect(screen.getByText("Old Card")).toBeInTheDocument()
+    })
   })
 })

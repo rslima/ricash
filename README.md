@@ -17,7 +17,7 @@ Personal finance manager built on double-entry bookkeeping. Ricash tracks ledger
 ## Features
 
 - **Ledgers**: one user can own several ledgers; every nested resource is addressed by ledger slug.
-- **Accounts**: tree-structured chart of accounts with types (asset, liability, income, expense, ...), per-account currency, and trigger-maintained balance and monthly rollups.
+- **Accounts**: tree-structured chart of accounts with types (asset, liability, income, expense, ...), per-account currency, and trigger-maintained balance and monthly rollups. A closed account can be made inactive: it keeps its history and balance but leaves the pickers for new transactions, along with its sub-accounts.
 - **Transactions**: double-entry with multiple entries per transaction. Debits and credits must balance per original currency. Includes description autocomplete, templates and export.
 - **Envelope budgeting**: envelopes mapped to accounts, monthly allocations, rollover with clamp-at-zero carry, budget summary and to-be-budgeted math. Each envelope budgets in its own currency, spending paid in another currency included; to-be-budgeted is shown per currency. Refunds lower an expense envelope's spending, and income envelopes track the income received.
 - **Reports**: balance summary, monthly report, income and expense breakdowns, category drill-downs.

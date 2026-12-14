@@ -90,7 +90,8 @@ public class AccountJdbcRepository implements AccountRepository {
     }
 
     @Override
-    public Account update(String ledgerId, String accountId, String name, String description, AccountType type, String currency, String parentAccountId) {
+    public Account update(String ledgerId, String accountId, String name, String description, AccountType type, String currency,
+                          String parentAccountId, AccountStatus status) {
         jdbcClient.sql(sqlFiles.load("accounts/update.sql"))
                 .param("ledgerId", ledgerId)
                 .param("accountId", accountId)
@@ -99,6 +100,7 @@ public class AccountJdbcRepository implements AccountRepository {
                 .param("type", type.name())
                 .param("currency", currency)
                 .param("parentAccountId", parentAccountId)
+                .param("status", status.name())
                 .update();
 
         return findById(ledgerId, accountId).orElseThrow();

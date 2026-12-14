@@ -18,6 +18,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import type { AccountResource } from "@/api/types"
+import { inactiveAccountIds } from "@/lib/account-status"
 
 interface AccountAutocompleteProps {
   accounts: AccountResource[]
@@ -26,6 +27,12 @@ interface AccountAutocompleteProps {
   placeholder?: string
   allowNone?: boolean
   noneLabel?: string
+  /**
+   * Leaves out inactive accounts (and those under an inactive parent), for
+   * choosing an account for something new. The current value stays, so an
+   * existing entry still shows and keeps its account.
+   */
+  hideInactive?: boolean
 }
 
 const ACCOUNT_TYPE_ORDER: Record<string, number> = {
@@ -97,6 +104,7 @@ export function AccountAutocomplete({
   placeholder,
   allowNone = false,
   noneLabel,
+  hideInactive = false,
 }: AccountAutocompleteProps) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
@@ -107,9 +115,15 @@ export function AccountAutocomplete({
   const selectedBreadcrumb = value ? breadcrumbs.get(value) : null
   const effectiveNoneLabel = noneLabel || t("common.none")
 
+  const choices = React.useMemo(() => {
+    if (!hideInactive) return accounts
+    const inactive = inactiveAccountIds(accounts)
+    return accounts.filter((account) => !inactive.has(account.id) || account.id === value)
+  }, [accounts, hideInactive, value])
+
   // Sort accounts by type first, then by breadcrumb path within each type
   const sortedAccounts = React.useMemo(() => {
-    return [...accounts].sort((a, b) => {
+    return [...choices].sort((a, b) => {
       // First sort by account type
       const typeOrderA = ACCOUNT_TYPE_ORDER[a.attributes.type] ?? 99
       const typeOrderB = ACCOUNT_TYPE_ORDER[b.attributes.type] ?? 99
@@ -121,7 +135,7 @@ export function AccountAutocomplete({
       const pathB = breadcrumbs.get(b.id)?.join(" > ") || ""
       return pathA.localeCompare(pathB)
     })
-  }, [accounts, breadcrumbs])
+  }, [choices, breadcrumbs])
 
   const effectivePlaceholder = placeholder || t("transactions.selectAccount")
 

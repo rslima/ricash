@@ -24,7 +24,8 @@ public interface AccountRepository {
 
     Account create(String ledgerId, Account account);
 
-    Account update(String ledgerId, String accountId, String name, String description, AccountType type, String currency, String parentAccountId);
+    Account update(String ledgerId, String accountId, String name, String description, AccountType type, String currency,
+                   String parentAccountId, AccountStatus status);
 
     boolean existsBySlug(String ledgerId, String slug);
 

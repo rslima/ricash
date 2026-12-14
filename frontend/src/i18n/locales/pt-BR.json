@@ -194,7 +194,13 @@
       "EQUITY": "Patrimônio",
       "INCOME": "Receitas",
       "EXPENSE": "Despesas"
-    }
+    },
+    "statuses": {
+      "ACTIVE": "Ativa",
+      "INACTIVE": "Inativa"
+    },
+    "statusDescription": "Uma conta inativa mantém o histórico e o saldo, mas deixa de ser oferecida para novas transações. As subcontas ficam ocultas junto com ela.",
+    "inactiveWithBalance": "O saldo desta conta é {{balance}}, não zero. Ele continua contando nos saldos e relatórios enquanto ela estiver inativa; o motivo costuma ser uma transação que falta."
   },
   "transactions": {
     "title": "Transações",

@@ -194,7 +194,13 @@
       "EQUITY": "Equity",
       "INCOME": "Income",
       "EXPENSE": "Expenses"
-    }
+    },
+    "statuses": {
+      "ACTIVE": "Active",
+      "INACTIVE": "Inactive"
+    },
+    "statusDescription": "An inactive account keeps its history and balance, but is no longer offered for new transactions. Its sub-accounts are hidden with it.",
+    "inactiveWithBalance": "This account's balance is {{balance}}, not zero. It keeps counting in balances and reports while inactive; a missing transaction is the usual cause."
   },
   "transactions": {
     "title": "Transactions",

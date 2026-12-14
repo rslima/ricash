@@ -45,10 +45,11 @@ import { useLedgerSelection } from "@/hooks/use-ledger-selection"
 import { combineQueries, useQueryErrorToast } from "@/hooks/use-query-error-toast"
 import { useEnvelopes, useEnvelopeMappings, useSetEnvelopeAccounts } from "@/api/envelopes.hooks"
 import { getEnvelopeAccounts } from "@/api/envelopes"
-import type { AccountResource, EnvelopeResource } from "@/api/types"
+import type { AccountResource, AccountStatus, EnvelopeResource } from "@/api/types"
 import { buildTree, countTreeNodes, collectDescendantIds, type TreeNode } from "@/lib/tree"
 import { useExpandableTree } from "@/hooks/use-expandable-tree"
 import { formatCurrency } from "@/lib/utils"
+import { inactiveAccountIds } from "@/lib/account-status"
 import { Plus, Trash2, Wallet, MoreHorizontal, Pencil, ChevronRight, ChevronDown, Copy } from "lucide-react"
 import { AccountAutocomplete } from "@/components/AccountAutocomplete"
 import { SignInRequired } from "@/components/SignInRequired"
@@ -75,6 +76,7 @@ interface AccountFormData {
   type: AccountType
   parentAccountId: string
   envelopeId: string
+  status: AccountStatus
 }
 
 interface AccountRowProps {
@@ -86,9 +88,11 @@ interface AccountRowProps {
   onDelete: (accountId: string) => void
   onCreateChild: (account: AccountResource) => void
   ledgerSlug: string
+  /** Accounts that count as inactive: their own status, or an ancestor's. */
+  inactiveIds: Set<string>
 }
 
-function AccountRow({ node, depth, expandedIds, onToggleExpand, onEdit, onDelete, onCreateChild, ledgerSlug }: AccountRowProps) {
+function AccountRow({ node, depth, expandedIds, onToggleExpand, onEdit, onDelete, onCreateChild, ledgerSlug, inactiveIds }: AccountRowProps) {
   const { t } = useTranslation()
   const { item: account, children } = node
   const hasChildren = children.length > 0
@@ -123,6 +127,9 @@ function AccountRow({ node, depth, expandedIds, onToggleExpand, onEdit, onDelete
             >
               {account.attributes.name}
             </Link>
+            {inactiveIds.has(account.id) && (
+              <Badge variant="secondary">{t("accounts.statuses.INACTIVE")}</Badge>
+            )}
           </div>
         </TableCell>
         <TableCell>{account.attributes.currency}</TableCell>
@@ -168,6 +175,7 @@ function AccountRow({ node, depth, expandedIds, onToggleExpand, onEdit, onDelete
             onDelete={onDelete}
             onCreateChild={onCreateChild}
             ledgerSlug={ledgerSlug}
+            inactiveIds={inactiveIds}
           />
         ))}
     </>
@@ -187,6 +195,8 @@ interface AccountFormProps {
   submittingLabel: string
   isSubmitting: boolean
   currencyPlaceholder: string
+  /** Editing: the status select, and the account's balance for its warning. */
+  editing?: { balance: number; currency: string }
 }
 
 function AccountForm({
@@ -201,6 +211,7 @@ function AccountForm({
   submittingLabel,
   isSubmitting,
   currencyPlaceholder,
+  editing,
 }: AccountFormProps) {
   const { t } = useTranslation()
 
@@ -260,6 +271,7 @@ function AccountForm({
             onValueChange={handleParentChange}
             placeholder={t("accounts.parentAccount")}
             allowNone
+            hideInactive
           />
         </div>
         <div className="grid gap-2">
@@ -302,6 +314,29 @@ function AccountForm({
             </SelectContent>
           </Select>
         </div>
+        {editing && (
+          <div className="grid gap-2">
+            <Label htmlFor={`${idPrefix}status`}>{t("common.status")}</Label>
+            <Select
+              value={value.status}
+              onValueChange={(status: AccountStatus) => onChange({ ...value, status })}
+            >
+              <SelectTrigger id={`${idPrefix}status`}>
+                <SelectValue placeholder={t("common.status")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ACTIVE">{t("accounts.statuses.ACTIVE")}</SelectItem>
+                <SelectItem value="INACTIVE">{t("accounts.statuses.INACTIVE")}</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-sm text-muted-foreground">{t("accounts.statusDescription")}</p>
+            {value.status === "INACTIVE" && editing.balance !== 0 && (
+              <p role="alert" className="text-sm text-amber-600 dark:text-amber-400">
+                {t("accounts.inactiveWithBalance", { balance: formatCurrency(editing.balance, editing.currency) })}
+              </p>
+            )}
+          </div>
+        )}
       </div>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
@@ -332,6 +367,7 @@ export function Accounts() {
     type: "ASSET",
     parentAccountId: "",
     envelopeId: "",
+    status: "ACTIVE",
   })
   const [editFormData, setEditFormData] = useState<AccountFormData>({
     name: "",
@@ -340,11 +376,13 @@ export function Accounts() {
     currency: "BRL",
     parentAccountId: "",
     envelopeId: "",
+    status: "ACTIVE",
   })
 
   // Server state: TanStack Query owns fetching, caching, and loading flags.
   const accountsQuery = useAccounts(selectedLedgerSlug ?? "", { "page[size]": 200 }, isAuthenticated)
   const accounts = useMemo(() => accountsQuery.data?.data ?? [], [accountsQuery.data])
+  const inactiveIds = useMemo(() => inactiveAccountIds(accounts), [accounts])
 
   const envelopesQuery = useEnvelopes(selectedLedgerSlug ?? "", { "page[size]": 200 }, isAuthenticated)
   const envelopes = useMemo(() => envelopesQuery.data?.data ?? [], [envelopesQuery.data])
@@ -455,7 +493,15 @@ export function Accounts() {
       }
 
       setIsCreateDialogOpen(false)
-      setFormData({ name: "", description: "", currency: "BRL", type: "ASSET", parentAccountId: "", envelopeId: "" })
+      setFormData({
+        name: "",
+        description: "",
+        currency: "BRL",
+        type: "ASSET",
+        parentAccountId: "",
+        envelopeId: "",
+        status: "ACTIVE",
+      })
     } catch (error) {
       handleError(error, "createFailed")
     }
@@ -469,6 +515,7 @@ export function Accounts() {
       type: parentAccount.attributes.type as AccountType,
       parentAccountId: parentAccount.id,
       envelopeId: "",
+      status: "ACTIVE",
     })
     setIsCreateDialogOpen(true)
   }
@@ -482,6 +529,7 @@ export function Accounts() {
       currency: account.attributes.currency,
       parentAccountId: account.attributes.parentAccountId || "",
       envelopeId: envelopeMappings[account.id] || "",
+      status: account.attributes.status ?? "ACTIVE",
     })
     setIsEditDialogOpen(true)
   }
@@ -499,6 +547,7 @@ export function Accounts() {
           type: editFormData.type,
           currency: editFormData.currency,
           parentAccountId: editFormData.parentAccountId || null,
+          status: editFormData.status,
         },
       })
 
@@ -616,6 +665,11 @@ export function Accounts() {
             submittingLabel={t("accounts.saving")}
             isSubmitting={isUpdating}
             currencyPlaceholder="BRL"
+            editing={
+              editingAccount
+                ? { balance: editingAccount.attributes.balance, currency: editingAccount.attributes.currency }
+                : undefined
+            }
           />
         </DialogContent>
       </Dialog>
@@ -694,6 +748,7 @@ export function Accounts() {
                             onDelete={handleDelete}
                             onCreateChild={handleCreateChild}
                             ledgerSlug={selectedLedgerSlug!}
+                            inactiveIds={inactiveIds}
                           />
                         ))}
                       </TableBody>

@@ -86,6 +86,9 @@ public class AccountServiceBean implements AccountService {
             throw new AccountCurrencyLockedException(accountId);
         }
 
+        // Inactive only leaves the frontend's pickers for new entries: history,
+        // balances and reports keep the account, whatever its balance.
+        final var status = request.status() != null ? request.status() : existing.status();
         final var updated = accountRepository.update(
                 ledger.id(),
                 accountId,
@@ -93,9 +96,10 @@ public class AccountServiceBean implements AccountService {
                 request.description(),
                 request.type(),
                 request.currency(),
-                request.parentAccountId()
+                request.parentAccountId(),
+                status
         );
-        log.info("Updated account {} in ledger {}", accountId, ledger.slug());
+        log.info("Updated account {} in ledger {} ({})", accountId, ledger.slug(), status);
         return updated;
     }
 
