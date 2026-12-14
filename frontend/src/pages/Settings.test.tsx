@@ -18,11 +18,18 @@ vi.mock("@/contexts/ThemeContext", () => ({
 vi.mock("@/api/currentUser", () => ({
   getCurrentUser: vi.fn(),
   deleteCurrentUser: vi.fn(),
+  getSignInMethods: vi.fn(),
 }))
+
+vi.mock("@/lib/sign-in-linking", () => ({ startLinkingSignIn: vi.fn() }))
+
+vi.mock("@/lib/capacitor", () => ({ isNativePlatform: vi.fn(() => false) }))
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
 import { useAuth } from "@/contexts/AuthContext"
+import { startLinkingSignIn } from "@/lib/sign-in-linking"
+import { isNativePlatform } from "@/lib/capacitor"
 
 describe("Settings", () => {
   let logout: () => void
@@ -32,6 +39,8 @@ describe("Settings", () => {
     vi.mocked(useAuth).mockReturnValue(
       mockUseAuth({ isAuthenticated: true, user: mockAuthenticatedUser, accessToken: "test-token", logout })
     )
+    vi.mocked(currentUserApi.getSignInMethods).mockResolvedValue([])
+    vi.mocked(isNativePlatform).mockReturnValue(false)
   })
 
   afterEach(() => {
@@ -69,5 +78,46 @@ describe("Settings", () => {
     expect(logout).not.toHaveBeenCalled()
     // The dialog stays open, so the user can retry.
     expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled()
+  })
+
+  describe("sign-in methods", () => {
+    it("lists the account's sign-in methods by name", async () => {
+      vi.mocked(currentUserApi.getSignInMethods).mockResolvedValue([
+        { type: "sign-in-methods", id: "google-oauth2", attributes: { provider: "google-oauth2", connection: "google-oauth2", social: true } },
+        {
+          type: "sign-in-methods",
+          id: "Username-Password-Authentication",
+          attributes: { provider: "auth0", connection: "Username-Password-Authentication", social: false },
+        },
+      ])
+
+      renderWithProviders(<Settings />)
+
+      const list = await screen.findByRole("list", { name: "Sign-in methods" })
+      expect(list).toHaveTextContent("Google")
+      expect(list).toHaveTextContent("Email and password")
+    })
+
+    it("links another method only after the user confirms the merge", async () => {
+      const user = userEvent.setup()
+      vi.mocked(startLinkingSignIn).mockResolvedValueOnce(undefined)
+      renderWithProviders(<Settings />)
+
+      await user.click(screen.getByRole("button", { name: "Link another sign-in method" }))
+      expect(startLinkingSignIn).not.toHaveBeenCalled()
+      expect(screen.getByText(/ledgers and manual exchange rates move into this one/)).toBeInTheDocument()
+
+      await user.click(screen.getByRole("button", { name: "Continue" }))
+      expect(startLinkingSignIn).toHaveBeenCalledOnce()
+    })
+
+    it("points the native apps to the web for linking", () => {
+      vi.mocked(isNativePlatform).mockReturnValue(true)
+
+      renderWithProviders(<Settings />)
+
+      expect(screen.getByText("To link another sign-in method, open Ricash on the web.")).toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: "Link another sign-in method" })).not.toBeInTheDocument()
+    })
   })
 })

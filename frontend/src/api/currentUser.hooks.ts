@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { currentUserKeys } from "./queryKeys"
-import { deleteCurrentUser, getCurrentUser } from "./currentUser"
+import { deleteCurrentUser, getCurrentUser, getSignInMethods } from "./currentUser"
 
 export function useCurrentUser(enabled = true) {
   return useQuery({
@@ -25,4 +25,13 @@ export function useIsAdmin(enabled = true): boolean {
  */
 export function useDeleteCurrentUser() {
   return useMutation({ mutationFn: () => deleteCurrentUser() })
+}
+
+/** The account's sign-in methods, for Settings. */
+export function useSignInMethods(enabled = true) {
+  return useQuery({
+    queryKey: currentUserKeys.signInMethods(),
+    queryFn: () => getSignInMethods(),
+    enabled,
+  })
 }

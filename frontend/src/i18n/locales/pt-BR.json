@@ -343,9 +343,22 @@
     "notSignedIn": "Não conectado",
     "signInToView": "Faça login para ver suas configurações",
     "deleteAccount": "Excluir conta",
-    "deleteAccountDescription": "Exclui esta conta para sempre: todos os livros com tudo o que há neles, suas cotações manuais e o login que você está usando agora. Entrar de outra forma (por exemplo, com o Google em vez de e-mail e senha) é outra conta, que não é afetada. Não pode ser desfeito.",
-    "deleteAccountConfirmDescription": "Todos os livros, suas cotações manuais e este login serão excluídos, e você sairá da sua conta. Não pode ser desfeito.",
-    "deleteAccountPhrase": "EXCLUIR"
+    "deleteAccountDescription": "Exclui esta conta para sempre: todos os livros com tudo o que há neles, suas cotações manuais e todas as formas de entrar vinculadas a ela. Uma forma de entrar que você não vinculou aqui é outra conta, que não é afetada. Não pode ser desfeito.",
+    "deleteAccountConfirmDescription": "Todos os livros, suas cotações manuais e suas formas de entrar serão excluídos, e você sairá da sua conta. Não pode ser desfeito.",
+    "deleteAccountPhrase": "EXCLUIR",
+    "signInMethods": "Formas de entrar",
+    "signInMethodsDescription": "As formas de entrar nesta conta",
+    "signInMethodEmailPassword": "E-mail e senha",
+    "signInMethodsUnavailable": "Não foi possível carregar suas formas de entrar.",
+    "linkSignInMethod": "Vincular outra forma de entrar",
+    "linkSignInMethodDescription": "Entre com outra forma, como o Google ou e-mail e senha, para chegar a esta mesma conta com ela.",
+    "linkConfirmTitle": "Vincular outra forma de entrar?",
+    "linkConfirmDescription": "Em seguida você vai entrar com a outra forma. Se ela já tiver uma conta própria no Ricash, os livros e as cotações manuais dessa conta passam para esta, e ela deixa de ser uma conta separada. Não pode ser desfeito.",
+    "linkContinue": "Continuar",
+    "linkOnWeb": "Para vincular outra forma de entrar, abra o Ricash na web.",
+    "linking": "Vinculando sua forma de entrar",
+    "linkingDescription": "Só um instante…",
+    "linkSucceeded": "Forma de entrar vinculada"
   },
   "instruments": {
     "title": "Instrumentos",
@@ -540,7 +553,8 @@
     "exportFailed": "Falha ao exportar transações",
     "requestId": "ID do erro: {{id}}",
     "copyRequestId": "Copiar ID",
-    "requestIdCopied": "ID do erro copiado"
+    "requestIdCopied": "ID do erro copiado",
+    "linkFailed": "Não foi possível vincular a forma de entrar. Tente novamente."
   },
   "errorBoundary": {
     "title": "Algo deu errado",

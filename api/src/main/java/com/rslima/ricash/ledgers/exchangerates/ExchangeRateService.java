@@ -97,4 +97,11 @@ public interface ExchangeRateService {
      * touched.
      */
     StoredRatesRefetch refetchStoredRates();
+
+    /**
+     * Gives every manual rate of {@code fromUserId} to {@code toUserId}. Where
+     * both have one for the same pair and day, {@code toUserId}'s stays and the
+     * other is deleted. {@code toUserId} must have a user row.
+     */
+    ManualRatesTransfer transferManualRates(String fromUserId, String toUserId);
 }

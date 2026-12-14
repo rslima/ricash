@@ -47,6 +47,7 @@ describe("resolveReturnTo", () => {
   it("falls back to home for the callback route itself, avoiding a login loop", () => {
     expect(resolveReturnTo({ returnTo: "/callback" })).toBe("/")
     expect(resolveReturnTo({ returnTo: "/callback?code=abc" })).toBe("/")
+    expect(resolveReturnTo({ returnTo: "/link-callback?code=abc" })).toBe("/")
   })
 
   it.each([

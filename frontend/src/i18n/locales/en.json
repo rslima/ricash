@@ -343,9 +343,22 @@
     "notSignedIn": "Not signed in",
     "signInToView": "Sign in to view your settings",
     "deleteAccount": "Delete account",
-    "deleteAccountDescription": "Permanently delete this account: every ledger with everything in it, your manual exchange rates, and the sign-in you are using now. Signing in another way (for example Google instead of email and password) is a separate account, which this does not touch. This can't be undone.",
-    "deleteAccountConfirmDescription": "Every ledger, your manual exchange rates and this sign-in will be deleted, and you will be signed out. This can't be undone.",
-    "deleteAccountPhrase": "DELETE"
+    "deleteAccountDescription": "Permanently delete this account: every ledger with everything in it, your manual exchange rates, and every sign-in method linked to it. A sign-in method you haven't linked here is a separate account, which this does not touch. This can't be undone.",
+    "deleteAccountConfirmDescription": "Every ledger, your manual exchange rates and your sign-in methods will be deleted, and you will be signed out. This can't be undone.",
+    "deleteAccountPhrase": "DELETE",
+    "signInMethods": "Sign-in methods",
+    "signInMethodsDescription": "The ways you can sign in to this account",
+    "signInMethodEmailPassword": "Email and password",
+    "signInMethodsUnavailable": "Your sign-in methods could not be loaded.",
+    "linkSignInMethod": "Link another sign-in method",
+    "linkSignInMethodDescription": "Sign in with another method, such as Google or email and password, to reach this same account with it.",
+    "linkConfirmTitle": "Link another sign-in method?",
+    "linkConfirmDescription": "Next you'll sign in with the other method. If it already has its own Ricash account, that account's ledgers and manual exchange rates move into this one, and it stops being a separate account. This can't be undone.",
+    "linkContinue": "Continue",
+    "linkOnWeb": "To link another sign-in method, open Ricash on the web.",
+    "linking": "Linking your sign-in method",
+    "linkingDescription": "Just a moment…",
+    "linkSucceeded": "Sign-in method linked"
   },
   "instruments": {
     "title": "Instruments",
@@ -540,7 +553,8 @@
     "exportFailed": "Failed to export transactions",
     "requestId": "Error ID: {{id}}",
     "copyRequestId": "Copy ID",
-    "requestIdCopied": "Error ID copied"
+    "requestIdCopied": "Error ID copied",
+    "linkFailed": "Failed to link the sign-in method. Please try again."
   },
   "errorBoundary": {
     "title": "Something went wrong",

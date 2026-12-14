@@ -15,7 +15,8 @@ export const NATIVE_REDIRECT_URI = "com.ricash.app://callback"
 const WEB_REDIRECT_URI = `${window.location.origin}/callback`
 const REDIRECT_URI = isNativePlatform() ? NATIVE_REDIRECT_URI : WEB_REDIRECT_URI
 
-const oidcConfig = {
+/** The settings both shared instances use; lib/sign-in-linking derives its own from them. */
+export const oidcConfig = {
   authority: AUTH_AUTHORITY,
   client_id: AUTH_CLIENT_ID,
   redirect_uri: REDIRECT_URI,

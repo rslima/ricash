@@ -6,6 +6,7 @@ import { isNativePlatform } from "@/lib/capacitor"
 import { userManager, oidcClient } from "@/lib/oidc"
 import { captureReturnTo } from "@/lib/auth-return"
 import { useNativeAuthCallback } from "@/hooks/use-native-auth-callback"
+import { LINK_CALLBACK_PATH } from "@/lib/sign-in-linking"
 import { AuthContext, type AuthContextType, type AuthUser } from "./AuthContext"
 
 interface AuthProviderProps {
@@ -92,6 +93,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   return (
     <OidcAuthProvider
       userManager={userManager}
+      // That return carries the sign-in of another method being linked
+      // (lib/sign-in-linking): it must not become the app's session.
+      skipSigninCallback={window.location.pathname === LINK_CALLBACK_PATH}
       onSigninCallback={() => {
         // After successful sign-in, navigate to home
         window.history.replaceState({}, document.title, window.location.pathname)

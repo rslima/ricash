@@ -23,6 +23,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.HttpMethod.DELETE;
+import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -144,6 +145,85 @@ class Auth0IdentityProviderUsersTest {
                 .isInstanceOf(IdentityProviderException.class)
                 .hasMessageContaining("status 401");
         server.verify();
+    }
+
+    // --- Linking and listing sign-in methods ---
+
+    private static final String OTHER_SUBJECT = "auth0|65abcdef";
+
+    @Test
+    void link_postsTheOtherIdentitysProviderAndId_toTheUser(CapturedOutput output) {
+        expectToken();
+        server.expect(requestTo(USER_URL + "/identities"))
+                .andExpect(method(POST))
+                .andExpect(header("Authorization", "Bearer management-token"))
+                .andExpect(content().json("{\"provider\":\"auth0\",\"user_id\":\"65abcdef\"}", true))
+                .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body("[]"));
+
+        users.link(SUBJECT, OTHER_SUBJECT);
+
+        server.verify();
+        assertThat(output).contains("POST tenant.example.com/api/v2/users/{id}/identities -> 201")
+                .contains("Linked a sign-in method at the identity provider")
+                .doesNotContain("65abcdef");
+        assertSubjectNeverRecorded(output);
+    }
+
+    @Test
+    void link_refusedByAuth0_isNotLinkable() {
+        for (var refusal : List.of(HttpStatus.CONFLICT, HttpStatus.BAD_REQUEST)) {
+            server.reset();
+            expectToken();
+            server.expect(requestTo(USER_URL + "/identities")).andExpect(method(POST)).andRespond(withStatus(refusal));
+
+            assertThatThrownBy(() -> users.link(SUBJECT, OTHER_SUBJECT))
+                    .isInstanceOf(SignInMethodNotLinkableException.class);
+            server.verify();
+        }
+    }
+
+    @Test
+    void link_failing_isAnIdentityProviderFailure(CapturedOutput output) {
+        expectToken();
+        server.expect(requestTo(USER_URL + "/identities")).andExpect(method(POST))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        assertThatThrownBy(() -> users.link(SUBJECT, OTHER_SUBJECT))
+                .isInstanceOf(IdentityProviderException.class)
+                .hasMessageContaining("status 503")
+                .hasNoCause();
+        assertSubjectNeverRecorded(output);
+    }
+
+    @Test
+    void link_otherSubjectWithoutAProvider_isNotLinkable_withoutCallingAuth0() {
+        assertThatThrownBy(() -> users.link(SUBJECT, "no-provider"))
+                .isInstanceOf(SignInMethodNotLinkableException.class);
+        server.verify();
+    }
+
+    @Test
+    void signInMethods_readsTheUsersIdentities(CapturedOutput output) {
+        expectToken();
+        server.expect(requestTo(USER_URL + "?fields=identities&include_fields=true"))
+                .andExpect(method(GET))
+                .andExpect(header("Authorization", "Bearer management-token"))
+                .andRespond(withSuccess("""
+                        {"identities": [
+                          {"provider": "google-oauth2", "user_id": "123", "connection": "google-oauth2",
+                           "isSocial": true, "profileData": {"email": "someone@example.com"}},
+                          {"provider": "auth0", "user_id": "65abcdef", "connection": "Username-Password-Authentication",
+                           "isSocial": false}
+                        ]}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(users.signInMethods(SUBJECT)).containsExactly(
+                new SignInMethod("google-oauth2", "google-oauth2", true),
+                new SignInMethod("auth0", "Username-Password-Authentication", false));
+
+        server.verify();
+        assertThat(output).contains("GET tenant.example.com/api/v2/users/{id} -> 200");
+        assertSubjectNeverRecorded(output);
     }
 
     private void assertSubjectNeverRecorded(CapturedOutput output) {

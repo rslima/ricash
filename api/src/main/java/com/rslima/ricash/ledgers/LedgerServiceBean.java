@@ -114,6 +114,18 @@ public class LedgerServiceBean implements LedgerService {
 
     @Override
     @Transactional
+    public int transferAllOwnedBy(String fromUserId, String toUserId) {
+        final var ledgers = ledgerRepository.findRefsByUser(fromUserId);
+        for (var ledger : ledgers) {
+            final var slug = slugService.uniqueSlug(ledger.slug(), s -> ledgerRepository.existsBySlug(toUserId, s));
+            ledgerRepository.transfer(ledger.id(), fromUserId, toUserId, slug);
+            log.info("Moved ledger {} to another user as {}", ledger.slug(), slug);
+        }
+        return ledgers.size();
+    }
+
+    @Override
+    @Transactional
     public int deleteAllOwnedBy(String userId) {
         final var ledgerIds = ledgerRepository.findIdsByUser(userId);
         ledgerRepository.deleteAll(ledgerIds);

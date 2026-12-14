@@ -25,6 +25,17 @@ public interface LedgerRepository {
     /** Ids of every ledger the user owns. */
     List<String> findIdsByUser(String userId);
 
+    /** Every ledger the user owns, as refs, in slug order. */
+    List<LedgerRef> findRefsByUser(String userId);
+
+    /**
+     * Gives the ledger {@code fromUserId} owns to {@code toUserId}, under
+     * {@code slug}; everything in it follows (it hangs off the ledger id).
+     *
+     * @return the number of ledgers moved (0 or 1)
+     */
+    int transfer(String ledgerId, String fromUserId, String toUserId, String slug);
+
     /**
      * Deletes the given ledgers and everything in them: transactions and their
      * entries, envelopes with their allocations and account mappings,

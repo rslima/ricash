@@ -132,6 +132,24 @@ public class LedgerJdbcRepository implements LedgerRepository {
     }
 
     @Override
+    public List<LedgerRef> findRefsByUser(String userId) {
+        return jdbcClient.sql(sqlFiles.load("ledgers/find-refs-by-user.sql"))
+                .param("userId", userId)
+                .query((rs, rowNum) -> new LedgerRef(rs.getString("id"), rs.getString("slug"), rs.getString("currency")))
+                .list();
+    }
+
+    @Override
+    public int transfer(String ledgerId, String fromUserId, String toUserId, String slug) {
+        return jdbcClient.sql(sqlFiles.load("ledgers/transfer.sql"))
+                .param("id", ledgerId)
+                .param("fromUserId", fromUserId)
+                .param("toUserId", toUserId)
+                .param("slug", slug)
+                .update();
+    }
+
+    @Override
     public void deleteAll(Collection<String> ledgerIds) {
         if (ledgerIds.isEmpty()) {
             return;

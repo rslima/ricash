@@ -14,7 +14,12 @@ resource "auth0_client" "ricash_spa" {
   oidc_conformant = true
 
   # Production only: dev signs in through Keycloak, never this client.
-  callbacks           = ["https://${var.app_domain}/callback"]
+  # /link-callback is where signing in with a second method, to link it to
+  # the account from Settings, returns (frontend/src/lib/sign-in-linking.ts).
+  callbacks = [
+    "https://${var.app_domain}/callback",
+    "https://${var.app_domain}/link-callback",
+  ]
   allowed_logout_urls = ["https://${var.app_domain}"]
   web_origins         = ["https://${var.app_domain}"]
 
@@ -92,14 +97,16 @@ resource "auth0_user_role" "admin" {
   role_id = auth0_role.admin.id
 }
 
-# The API's own Management API client, for one thing: deleting a user's Auth0
-# identity when they delete their Ricash account (DELETE /v1/me). Granted only
-# delete:users; the API fetches a client-credentials token per deletion
-# (AUTH0_MANAGEMENT_CLIENT_ID/SECRET in app.tf, required by
+# The API's own Management API client, for the signed-in user's own Auth0
+# user only: deleting it when they delete their Ricash account (DELETE /v1/me,
+# delete:users), linking a second sign-in method to it (POST
+# /v1/me/sign-in-methods, update:users) and listing its sign-in methods (GET
+# /v1/me/sign-in-methods, read:users). The API fetches a client-credentials
+# token per call (AUTH0_MANAGEMENT_CLIENT_ID/SECRET in app.tf, required by
 # application-prod.yml: the API does not start without them).
 resource "auth0_client" "ricash_api_management" {
   name        = "ricash-api-management"
-  description = "The Ricash API: deletes a user's identity when they delete their account"
+  description = "The Ricash API: deletes, links and lists the signed-in user's sign-in identities"
   app_type    = "non_interactive"
   grant_types = ["client_credentials"]
 }
@@ -112,7 +119,7 @@ resource "auth0_client_credentials" "ricash_api_management" {
 resource "auth0_client_grant" "ricash_api_management" {
   client_id = auth0_client.ricash_api_management.id
   audience  = "https://${var.auth0_domain}/api/v2/"
-  scopes    = ["delete:users"]
+  scopes    = ["delete:users", "update:users", "read:users"]
 }
 
 resource "auth0_trigger_actions" "post_login" {

@@ -15,6 +15,7 @@ import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { SignInRequired } from "@/components/SignInRequired"
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog"
+import { SignInMethodsCard } from "@/components/SignInMethodsCard"
 import { useDeleteCurrentUser } from "@/api/currentUser.hooks"
 import { useErrorHandler } from "@/hooks/use-error-handler"
 import { useAuth } from "@/contexts/AuthContext"
@@ -121,6 +122,8 @@ export function Settings() {
           </div>
         </CardContent>
       </Card>
+
+      <SignInMethodsCard />
 
       <Card>
         <CardHeader>

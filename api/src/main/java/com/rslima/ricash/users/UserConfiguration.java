@@ -2,6 +2,7 @@ package com.rslima.ricash.users;
 
 import com.rslima.ricash.configuration.IdentityProviderProperties;
 import com.rslima.ricash.ledgers.LedgerService;
+import com.rslima.ricash.ledgers.exchangerates.ExchangeRateService;
 import com.rslima.ricash.sql.SqlFiles;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -31,7 +32,8 @@ public class UserConfiguration {
 
     @Bean
     public UserService userService(LedgerService ledgerService, UserRepository userRepository,
-                                   IdentityProviderUsers identityProviderUsers) {
-        return new UserServiceBean(ledgerService, userRepository, identityProviderUsers);
+                                   IdentityProviderUsers identityProviderUsers,
+                                   ExchangeRateService exchangeRateService) {
+        return new UserServiceBean(ledgerService, userRepository, identityProviderUsers, exchangeRateService);
     }
 }
