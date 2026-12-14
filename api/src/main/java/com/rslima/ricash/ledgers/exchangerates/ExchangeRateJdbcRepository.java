@@ -108,8 +108,9 @@ public class ExchangeRateJdbcRepository implements ExchangeRateRepository {
     }
 
     @Override
-    public List<CurrencyPair> findDistinctExternalPairs() {
-        return jdbcClient.sql(sqlFiles.load("exchange-rates/find-distinct-external-pairs.sql"))
+    public List<CurrencyPair> findPairsToRefresh(LocalDate usedSince) {
+        return jdbcClient.sql(sqlFiles.load("exchange-rates/find-pairs-to-refresh.sql"))
+            .param("usedSince", usedSince)
             .query((rs, rowNum) -> new CurrencyPair(
                 rs.getString("from_currency"),
                 rs.getString("to_currency")))

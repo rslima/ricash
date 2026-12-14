@@ -230,4 +230,62 @@ class ExternalExchangeRateServiceTest {
         assertThat(service.fetchRates("USD", "BRL", List.of())).isEmpty();
         server.verify();
     }
+
+    @Test
+    void fetchHistory_returnsEveryCloseOfTheRangeInOneRequest() {
+        server.expect(requestToUriTemplate(EOD_URL, "USDBRL.FOREX", TOKEN, "2025-01-20", "2026-01-30"))
+                .andRespond(withSuccess(bars(
+                        bar("2025-01-20", "6.05"),
+                        bar("2025-07-01", "5.50"),
+                        bar("2026-01-30", "5.5686")), MediaType.APPLICATION_JSON));
+
+        var history = service.fetchHistory("usd", "brl", LocalDate.of(2025, 1, 30), FRIDAY);
+
+        assertThat(history.fromCurrency() + history.toCurrency()).isEqualTo("USDBRL");
+        assertThat(history.closes()).containsOnlyKeys(
+                LocalDate.of(2025, 1, 20), LocalDate.of(2025, 7, 1), FRIDAY);
+        server.verify();
+    }
+
+    @Test
+    void fetchHistory_fromTheInverseTicker_keepsItsDirection() {
+        // Stored as served: an inverted close would round to six decimals of 0.0345.
+        server.expect(requestToUriTemplate(EOD_URL, "BRLJPY.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+        server.expect(requestToUriTemplate(EOD_URL, "JPYBRL.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
+                .andRespond(withSuccess(bars(bar("2026-01-30", "0.0345")), MediaType.APPLICATION_JSON));
+
+        var history = service.fetchHistory("BRL", "JPY", FRIDAY, FRIDAY);
+
+        assertThat(history.fromCurrency() + history.toCurrency()).isEqualTo("JPYBRL");
+        assertThat(history.closes().get(FRIDAY)).isEqualByComparingTo("0.0345");
+        assertThat(history.rateOn("BRL", FRIDAY)).contains(new BigDecimal("28.985507"));
+        assertThat(history.rateOn("JPY", FRIDAY)).contains(new BigDecimal("0.034500"));
+        server.verify();
+    }
+
+    @Test
+    void fetchHistory_noDataEitherWay_isEmpty() {
+        server.expect(requestToUriTemplate(EOD_URL, "USDXXX.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+        server.expect(requestToUriTemplate(EOD_URL, "XXXUSD.FOREX", TOKEN, "2026-01-20", "2026-01-30"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        var history = service.fetchHistory("USD", "XXX", FRIDAY, FRIDAY);
+
+        assertThat(history.isEmpty()).isTrue();
+        assertThat(history.fromCurrency() + history.toCurrency()).isEqualTo("USDXXX");
+        server.verify();
+    }
+
+    @Test
+    void rateOn_usesTheLatestCloseWithinTheLookback() {
+        var closes = new java.util.TreeMap<LocalDate, BigDecimal>();
+        closes.put(LocalDate.of(2026, 1, 20), new BigDecimal("5.40"));
+        var history = new ExternalExchangeRateService.RateHistory("USD", "BRL", closes);
+
+        assertThat(history.rateOn("USD", FRIDAY)).contains(new BigDecimal("5.400000"));
+        assertThat(history.rateOn("USD", LocalDate.of(2026, 1, 31))).isEmpty();
+        assertThat(history.rateOn("USD", LocalDate.of(2026, 1, 19))).isEmpty();
+    }
 }
