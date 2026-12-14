@@ -27,6 +27,7 @@ export function createLedgerScopedKeys<R extends string, P = PaginationParams>(r
  */
 export const currentUserKeys = {
   all: ["me"] as const,
+  signInMethods: () => ["me", "sign-in-methods"] as const,
 }
 
 /** Ledgers belong to the user, so their keys are not ledger-scoped. */

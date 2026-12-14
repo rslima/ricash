@@ -15,6 +15,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
@@ -53,6 +56,14 @@ public class WebTestConfiguration {
     @Bean
     LegacyUserLinker legacyUserLinker() {
         return new LegacyUserLinker(mock(UserRepository.class));
+    }
+
+    /** The time web tests run at; controllers that check token ages read it. */
+    public static final Instant NOW = Instant.parse("2026-01-15T12:00:00Z");
+
+    @Bean
+    Clock clock() {
+        return Clock.fixed(NOW, ZoneOffset.UTC);
     }
 
     @Bean

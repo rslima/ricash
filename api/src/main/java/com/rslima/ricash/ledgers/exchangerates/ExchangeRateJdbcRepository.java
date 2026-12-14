@@ -151,4 +151,20 @@ public class ExchangeRateJdbcRepository implements ExchangeRateRepository {
             .param("rate", rate)
             .update();
     }
+
+    @Override
+    public int deleteManualRatesShadowedBy(String fromUserId, String toUserId) {
+        return jdbcClient.sql(sqlFiles.load("exchange-rates/delete-manual-rates-shadowed-by.sql"))
+            .param("fromUserId", fromUserId)
+            .param("toUserId", toUserId)
+            .update();
+    }
+
+    @Override
+    public int transferManualRates(String fromUserId, String toUserId) {
+        return jdbcClient.sql(sqlFiles.load("exchange-rates/transfer-manual-rates.sql"))
+            .param("fromUserId", fromUserId)
+            .param("toUserId", toUserId)
+            .update();
+    }
 }

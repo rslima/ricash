@@ -12,6 +12,7 @@ import { NativeAuthReturn } from "@/components/NativeAuthReturn"
 import { TableSkeleton } from "@/components/ui/table-skeleton"
 // The OIDC callback stays eager: it must not depend on a lazy chunk mid-login.
 import { Callback } from "@/pages/Callback"
+import { LinkCallback } from "@/pages/LinkCallback"
 import { NotFound } from "@/pages/NotFound"
 
 // Pages are code-split per route; they use named exports, which lazyPage picks
@@ -53,6 +54,7 @@ function App() {
         <Suspense fallback={<TableSkeleton />}>
           <Routes>
             <Route path="/callback" element={<Callback />} />
+            <Route path="/link-callback" element={<LinkCallback />} />
             <Route path="/" element={<Layout />}>
               <Route index element={<Dashboard />} />
               <Route path="ledgers" element={<Ledgers />} />

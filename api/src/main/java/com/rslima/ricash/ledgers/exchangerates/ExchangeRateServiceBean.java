@@ -297,6 +297,15 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
     }
 
     @Override
+    @Transactional
+    public ManualRatesTransfer transferManualRates(String fromUserId, String toUserId) {
+        final int dropped = exchangeRateRepository.deleteManualRatesShadowedBy(fromUserId, toUserId);
+        final int moved = exchangeRateRepository.transferManualRates(fromUserId, toUserId);
+        log.info("Moved {} manual exchange rate(s) to another user; dropped {} that user already had", moved, dropped);
+        return new ManualRatesTransfer(moved, dropped);
+    }
+
+    @Override
     public List<CurrencyPair> listPairs(String userId) {
         return exchangeRateRepository.findDistinctPairs(userId);
     }

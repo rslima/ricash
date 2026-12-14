@@ -40,6 +40,16 @@ export interface CurrentUserAttributes {
 
 export type CurrentUserResource = JsonApiResource<"users", CurrentUserAttributes>
 
+/** One way to sign in to the account (an identity at the identity provider). */
+export interface SignInMethodAttributes {
+  /** e.g. "google-oauth2", or "auth0" for email and password */
+  provider: string
+  connection: string
+  social: boolean
+}
+
+export type SignInMethodResource = JsonApiResource<"sign-in-methods", SignInMethodAttributes>
+
 export interface LedgerAttributes {
   slug: string
   name: string

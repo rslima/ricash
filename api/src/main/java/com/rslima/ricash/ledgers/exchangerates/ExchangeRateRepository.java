@@ -77,4 +77,21 @@ public interface ExchangeRateRepository {
      * @return the number of rows updated (0 or 1)
      */
     int updateExternalRate(String id, BigDecimal rate);
+
+    /**
+     * Deletes {@code fromUserId}'s manual rates for a pair and day that
+     * {@code toUserId} has a manual rate for too.
+     *
+     * @return the number of rates deleted
+     */
+    int deleteManualRatesShadowedBy(String fromUserId, String toUserId);
+
+    /**
+     * Gives every manual rate of {@code fromUserId} to {@code toUserId}. Run
+     * {@link #deleteManualRatesShadowedBy} first: one manual rate per user,
+     * pair and day.
+     *
+     * @return the number of rates moved
+     */
+    int transferManualRates(String fromUserId, String toUserId);
 }

@@ -26,7 +26,8 @@ export function captureReturnTo(): string {
  * The value round-trips through the identity provider, so it is treated as
  * untrusted: anything resolving off-origin (an absolute URL, or a
  * protocol-relative //host path) would turn login into an open redirect, and
- * /callback itself would bounce the user straight back here.
+ * /callback itself would bounce the user straight back here (as would
+ * /link-callback, lib/sign-in-linking's return, whose response is spent).
  */
 export function resolveReturnTo(state: unknown): string {
   const returnTo = (state as Partial<AuthReturnState> | null | undefined)?.returnTo
@@ -40,7 +41,7 @@ export function resolveReturnTo(state: unknown): string {
   }
 
   if (url.origin !== window.location.origin) return "/"
-  if (url.pathname === "/callback") return "/"
+  if (url.pathname === "/callback" || url.pathname === "/link-callback") return "/"
 
   return `${url.pathname}${url.search}${url.hash}`
 }
