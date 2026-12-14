@@ -4,6 +4,7 @@ import com.rslima.ricash.ledgers.MonetaryAmount;
 import com.rslima.ricash.ledgers.ProviderItemCounter;
 import com.rslima.ricash.ledgers.ProviderItemCounter.Job;
 import com.rslima.ricash.ledgers.ProviderItemCounter.Result;
+import com.rslima.ricash.ledgers.exchangerates.ExternalExchangeRateService.RateHistory;
 import com.rslima.ricash.users.UserRepository;
 
 import com.github.f4b6a3.uuid.UuidCreator;
@@ -43,6 +44,19 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
     private static final int RATE_SCALE = 6;
     private static final int AMOUNT_SCALE = 2;
 
+    /**
+     * A provider rate this many days older than the date asked for no longer
+     * counts as found: the provider is asked again. Long enough for a weekend
+     * plus a holiday, which have no bar of their own.
+     */
+    static final int STALE_AFTER_DAYS = 5;
+
+    /** How far before the date one provider lookup reaches, all of it stored. */
+    static final int BACKFILL_DAYS = 365;
+
+    /** The daily refresh covers the pairs that transactions dated within this many days converted. */
+    static final int REFRESH_PAIRS_USED_WITHIN_DAYS = 90;
+
     /** The codes the provider is asked about on a user's behalf; anything else costs quota for nothing. */
     private static final Set<String> ISO_4217_CODES = Currency.getAvailableCurrencies().stream()
         .map(Currency::getCurrencyCode)
@@ -54,62 +68,121 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
             return Optional.of(BigDecimal.ONE);
         }
 
-        // Try to find direct rate (fromCurrency -> toCurrency) in database
-        Optional<ExchangeRate> directRate = exchangeRateRepository.findRate(userId, fromCurrency, toCurrency, date);
-        if (directRate.isPresent()) {
-            log.debug("Found direct rate in database from {} to {}: {}", fromCurrency, toCurrency, directRate.get().rate());
-            return Optional.of(directRate.get().rate());
+        final Optional<StoredRate> stored = latestStoredRate(userId, fromCurrency, toCurrency, date);
+        if (stored.isPresent() && !isStale(stored.get(), date)) {
+            log.debug("Found a stored rate from {} to {} of {}: {}",
+                fromCurrency, toCurrency, stored.get().effectiveDate(), stored.get().rate());
+            return Optional.of(stored.get().rate());
         }
 
-        // Try to find inverse rate (toCurrency -> fromCurrency) in database and calculate inverse
-        Optional<ExchangeRate> inverseRate = exchangeRateRepository.findRate(userId, toCurrency, fromCurrency, date);
-        if (inverseRate.isPresent()) {
-            BigDecimal calculatedRate = BigDecimal.ONE.divide(inverseRate.get().rate(), RATE_SCALE, RoundingMode.HALF_UP);
-            log.debug("Found inverse rate in database from {} to {} ({}), calculated as: {}",
-                toCurrency, fromCurrency, inverseRate.get().rate(), calculatedRate);
-            return Optional.of(calculatedRate);
+        final Optional<BigDecimal> fetched = lookUpProvider(userId, fromCurrency, toCurrency, date);
+        if (fetched.isPresent()) {
+            return fetched;
         }
+        // A rate that stopped being refreshed still beats none: conversions
+        // that worked before keep working.
+        if (stored.isPresent()) {
+            log.info("Using the stored {} -> {} rate of {} for {}: no newer rate available",
+                fromCurrency, toCurrency, stored.get().effectiveDate(), date);
+            return Optional.of(stored.get().rate());
+        }
+        log.warn("No exchange rate found for {} to {} on date {} (checked database and external APIs)",
+            fromCurrency, toCurrency, date);
+        return Optional.empty();
+    }
 
-        // No rate in database - ask the provider, whose daily quota every user
-        // and the sweeps share: only for real currency codes, within the budget.
-        if (!ISO_4217_CODES.contains(fromCurrency.toUpperCase(Locale.ROOT))
-                || !ISO_4217_CODES.contains(toCurrency.toUpperCase(Locale.ROOT))) {
-            log.info("No rate in database for {} to {} on {}, and no provider lookup: not both ISO 4217 codes",
-                fromCurrency, toCurrency, date);
+    /** A stored rate as a conversion sees it: already inverted when it was stored the other way. */
+    private record StoredRate(BigDecimal rate, LocalDate effectiveDate, boolean manual) {
+    }
+
+    /**
+     * The latest rate on or before {@code date} the user may use, stored in
+     * either direction (the daily refresh keeps one direction per pair): the
+     * newer of the two; on the same day, the user's own rate, then the direct
+     * one.
+     */
+    private Optional<StoredRate> latestStoredRate(String userId, String fromCurrency, String toCurrency, LocalDate date) {
+        final Optional<StoredRate> direct = exchangeRateRepository.findRate(userId, fromCurrency, toCurrency, date)
+            .map(rate -> new StoredRate(rate.rate(), rate.effectiveDate(), rate.isManual()));
+        final Optional<StoredRate> inverse = exchangeRateRepository.findRate(userId, toCurrency, fromCurrency, date)
+            .map(rate -> new StoredRate(BigDecimal.ONE.divide(rate.rate(), RATE_SCALE, RoundingMode.HALF_UP),
+                rate.effectiveDate(), rate.isManual()));
+        if (direct.isEmpty() || inverse.isEmpty()) {
+            return direct.isPresent() ? direct : inverse;
+        }
+        final int newer = inverse.get().effectiveDate().compareTo(direct.get().effectiveDate());
+        final boolean inverseWins = newer > 0 || (newer == 0 && inverse.get().manual() && !direct.get().manual());
+        return inverseWins ? inverse : direct;
+    }
+
+    /**
+     * A provider rate more than {@link #STALE_AFTER_DAYS} older than the date
+     * (or than today, for a later date) belongs to a pair the daily refresh
+     * dropped. A manual rate is never stale: its user keeps that pair.
+     */
+    private boolean isStale(StoredRate stored, LocalDate date) {
+        if (stored.manual()) {
+            return false;
+        }
+        final LocalDate today = LocalDate.now(clock);
+        final LocalDate reference = date.isAfter(today) ? today : date;
+        return stored.effectiveDate().isBefore(reference.minusDays(STALE_AFTER_DAYS));
+    }
+
+    /**
+     * Asks the provider, whose daily quota every user and the sweeps share,
+     * for the rate on {@code date}: only for real currency codes, within the
+     * lookup budget. One request brings the pair's last
+     * {@link #BACKFILL_DAYS} days up to that date, all stored, so the dates
+     * around it (a backlog entered newest first) need no lookup of their own.
+     */
+    private Optional<BigDecimal> lookUpProvider(String userId, String fromCurrency, String toCurrency, LocalDate date) {
+        final String from = fromCurrency.toUpperCase(Locale.ROOT);
+        final String to = toCurrency.toUpperCase(Locale.ROOT);
+        if (!ISO_4217_CODES.contains(from) || !ISO_4217_CODES.contains(to)) {
+            log.info("No usable rate in database for {} to {} on {}, and no provider lookup: not both ISO 4217 codes",
+                from, to, date);
             return Optional.empty();
         }
         switch (lookupBudget.tryAcquire(userId)) {
             case USER_LIMIT -> {
-                log.info("No rate in database for {} to {} on {}, and no provider lookup: the user's daily limit is reached",
-                    fromCurrency, toCurrency, date);
+                log.info("No usable rate in database for {} to {} on {}, and no provider lookup: "
+                    + "the user's daily limit is reached", from, to, date);
                 return Optional.empty();
             }
             case TOTAL_LIMIT -> {
-                log.warn("No rate in database for {} to {} on {}, and no provider lookup: the daily limit for all users is reached",
-                    fromCurrency, toCurrency, date);
+                log.warn("No usable rate in database for {} to {} on {}, and no provider lookup: "
+                    + "the daily limit for all users is reached", from, to, date);
                 return Optional.empty();
             }
-            case GRANTED -> log.info("No rate in database for {} to {} on {}, fetching from external API",
-                fromCurrency, toCurrency, date);
+            case GRANTED -> log.info("No usable rate in database for {} to {} on {}, fetching from external API",
+                from, to, date);
         }
-        Optional<BigDecimal> externalRate = externalExchangeRateService.fetchRate(fromCurrency, toCurrency, date);
 
-        if (externalRate.isPresent()) {
-            // Save the fetched rate as a shared provider rate for future use
-            try {
-                exchangeRateRepository.saveExternal(newRate(fromCurrency, toCurrency, externalRate.get(), date));
-                log.info("Saved external rate to database: {} -> {} = {}",
-                    fromCurrency, toCurrency, externalRate.get());
-            } catch (Exception e) {
-                log.warn("Failed to save external rate to database: {}", e.getMessage());
-                // Continue anyway - we have the rate even if we couldn't save it
+        final RateHistory history =
+            externalExchangeRateService.fetchHistory(from, to, date.minusDays(BACKFILL_DAYS), date);
+        if (history.isEmpty()) {
+            return Optional.empty();
+        }
+        saveHistory(history);
+        return history.rateOn(from, date);
+    }
+
+    /** Stores a fetched history as shared provider rates, one per bar, in the ticker's direction. */
+    private void saveHistory(RateHistory history) {
+        try {
+            for (Map.Entry<LocalDate, BigDecimal> close : history.closes().entrySet()) {
+                exchangeRateRepository.saveExternal(
+                    newRate(history.fromCurrency(), history.toCurrency(), close.getValue(), close.getKey()));
             }
-            return externalRate;
+            log.info("Saved {} external rate(s) {} -> {} from {} to {}", history.closes().size(),
+                history.fromCurrency(), history.toCurrency(),
+                history.closes().firstKey(), history.closes().lastKey());
+        } catch (RuntimeException e) {
+            // The conversion still has its rate, even if storing failed.
+            log.warn("Failed to save external rates {} -> {} to database: {}",
+                history.fromCurrency(), history.toCurrency(), e.getMessage());
         }
-
-        log.warn("No exchange rate found for {} to {} on date {} (checked database and external APIs)",
-            fromCurrency, toCurrency, date);
-        return Optional.empty();
     }
 
     @Override
@@ -192,33 +265,36 @@ public class ExchangeRateServiceBean implements ExchangeRateService {
     public int refreshAllKnownRates() {
         final LocalDate today = LocalDate.now(clock);
         final LocalDate yesterday = today.minusDays(1);
-        List<CurrencyPair> pairs = exchangeRateRepository.findDistinctExternalPairs();
-        log.info("Refreshing exchange rates for {} known currency pair(s)", pairs.size());
+        List<CurrencyPair> pairs =
+            exchangeRateRepository.findPairsToRefresh(today.minusDays(REFRESH_PAIRS_USED_WITHIN_DAYS));
+        log.info("Refreshing exchange rates for {} currency pair(s) in use", pairs.size());
 
         int refreshed = 0;
         for (CurrencyPair pair : pairs) {
-            final String from = pair.fromCurrency();
-            final String to = pair.toCurrency();
             try {
-                // One request covers both days. EODHD dates bars by UTC day, so
-                // today's is still moving when the sweep runs (21:00 UTC);
-                // yesterday's has closed since, and replaces the value the
-                // previous run stored.
-                Map<LocalDate, BigDecimal> rates =
-                    externalExchangeRateService.fetchRates(from, to, List.of(yesterday, today));
-                BigDecimal settled = rates.get(yesterday);
-                if (settled != null) {
-                    exchangeRateRepository.saveExternal(newRate(from, to, settled, yesterday));
+                // One request covers both days, or two when only the inverse
+                // ticker answers, whose direction is stored and so refreshed
+                // from then on. EODHD dates bars by UTC day, so today's is
+                // still moving when the sweep runs (21:00 UTC); yesterday's
+                // has closed since, and replaces the value the previous run
+                // stored.
+                final RateHistory history =
+                    externalExchangeRateService.fetchHistory(pair.fromCurrency(), pair.toCurrency(), yesterday, today);
+                final String from = history.fromCurrency();
+                final String to = history.toCurrency();
+                final Optional<BigDecimal> settled = history.rateOn(from, yesterday);
+                if (settled.isPresent()) {
+                    exchangeRateRepository.saveExternal(newRate(from, to, settled.get(), yesterday));
                 }
-                BigDecimal current = rates.get(today);
-                if (current == null) {
+                final Optional<BigDecimal> current = history.rateOn(from, today);
+                if (current.isEmpty()) {
                     log.warn("External provider returned no rate for {} -> {} on {}", from, to, today);
                     providerItems.count(Job.EXCHANGE_RATE_REFRESH, Result.UNAVAILABLE);
                     continue;
                 }
-                ExchangeRate saved = exchangeRateRepository.saveExternal(newRate(from, to, current, today));
+                ExchangeRate saved = exchangeRateRepository.saveExternal(newRate(from, to, current.get(), today));
                 log.info("Refreshed external rate {} -> {} = {} on {}{}", from, to, saved.rate(), today,
-                    settled == null ? "" : " (" + yesterday + " settled at " + settled + ")");
+                    settled.map(rate -> " (" + yesterday + " settled at " + rate + ")").orElse(""));
                 refreshed++;
                 providerItems.count(Job.EXCHANGE_RATE_REFRESH, Result.REFRESHED);
             } catch (RuntimeException e) {

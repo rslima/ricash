@@ -51,11 +51,13 @@ public interface ExchangeRateRepository {
     void deleteById(String userId, String id);
 
     /**
-     * Lists every distinct directed currency pair with at least one
-     * provider rate (source EXTERNAL_API): the pairs the daily sweep
-     * refreshes. Pairs with only manual rates stay user-managed.
+     * The pairs the daily sweep refreshes, one direction each: those that
+     * transactions dated on or after {@code usedSince} converted, in any
+     * ledger, and that have a provider rate (source EXTERNAL_API), in the
+     * direction of their latest one. Pairs with only manual rates stay
+     * user-managed.
      */
-    List<CurrencyPair> findDistinctExternalPairs();
+    List<CurrencyPair> findPairsToRefresh(LocalDate usedSince);
 
     /** Lists every provider rate (source EXTERNAL_API), ordered by pair and date. */
     List<ExchangeRate> findAllExternal();

@@ -74,41 +74,21 @@ public class ExternalExchangeRateService {
     public Map<LocalDate, BigDecimal> fetchRates(String fromCurrency, String toCurrency, Collection<LocalDate> dates) {
         final String from = fromCurrency.toUpperCase(Locale.ROOT);
         final String to = toCurrency.toUpperCase(Locale.ROOT);
-
         if (dates.isEmpty()) {
             return Map.of();
         }
-        if (apiToken().isBlank()) {
-            log.warn("No EODHD API token configured (ricash.exchange-rates.api-token); skipping rate fetch {} -> {}",
-                    from, to);
-            return Map.of();
-        }
-
         final LocalDate first = Collections.min(dates);
         final LocalDate last = Collections.max(dates);
 
-        boolean inverted = false;
-        NavigableMap<LocalDate, BigDecimal> closes = closes(from + to + ".FOREX", first, last);
-        if (closes.isEmpty()) {
-            inverted = true;
-            closes = closes(to + from + ".FOREX", first, last);
-        }
-        if (closes.isEmpty()) {
-            log.warn("EODHD has no rate for {} -> {} between {} and {}", from, to, first.minusDays(LOOKBACK_DAYS), last);
-            return Map.of();
-        }
-
+        final RateHistory history = fetchHistory(from, to, first, last);
         Map<LocalDate, BigDecimal> rates = new TreeMap<>();
         for (LocalDate date : dates) {
-            Map.Entry<LocalDate, BigDecimal> bar = closes.floorEntry(date);
-            if (bar == null || bar.getKey().isBefore(date.minusDays(LOOKBACK_DAYS))) {
-                continue;
-            }
-            rates.put(date, inverted
-                    ? BigDecimal.ONE.divide(bar.getValue(), RATE_SCALE, RoundingMode.HALF_UP)
-                    : bar.getValue().setScale(RATE_SCALE, RoundingMode.HALF_UP));
+            history.rateOn(from, date).ifPresent(rate -> rates.put(date, rate));
         }
-
+        if (history.isEmpty()) {
+            return rates;
+        }
+        final boolean inverted = !history.fromCurrency().equals(from);
         if (dates.size() == 1 && rates.size() == 1) {
             log.info("Fetched EODHD rate {} -> {} = {} for {}{}", from, to, rates.get(first), first,
                     inverted ? " (inverted from " + to + from + ")" : "");
@@ -117,6 +97,70 @@ public class ExternalExchangeRateService {
                     rates.size(), dates.size(), first, last, inverted ? " (inverted from " + to + from + ")" : "");
         }
         return rates;
+    }
+
+    /**
+     * Fetches one pair's closes from {@link #LOOKBACK_DAYS} before
+     * {@code first} through {@code last} with a single request, or two when
+     * only the inverse pair has data. The closes stay in the direction of the
+     * ticker that answered, which {@link RateHistory#fromCurrency()} names:
+     * storing them that way keeps their precision (an inverted close rounds
+     * to six decimals of a small number).
+     *
+     * @return the closes by bar date; empty when no token is configured, the
+     *         provider is unavailable, or neither direction has a bar
+     */
+    public RateHistory fetchHistory(String fromCurrency, String toCurrency, LocalDate first, LocalDate last) {
+        final String from = fromCurrency.toUpperCase(Locale.ROOT);
+        final String to = toCurrency.toUpperCase(Locale.ROOT);
+
+        if (apiToken().isBlank()) {
+            log.warn("No EODHD API token configured (ricash.exchange-rates.api-token); skipping rate fetch {} -> {}",
+                    from, to);
+            return RateHistory.empty(from, to);
+        }
+
+        NavigableMap<LocalDate, BigDecimal> closes = closes(from + to + ".FOREX", first, last);
+        if (!closes.isEmpty()) {
+            return new RateHistory(from, to, closes);
+        }
+        closes = closes(to + from + ".FOREX", first, last);
+        if (!closes.isEmpty()) {
+            return new RateHistory(to, from, closes);
+        }
+        log.warn("EODHD has no rate for {} -> {} between {} and {}", from, to, first.minusDays(LOOKBACK_DAYS), last);
+        return RateHistory.empty(from, to);
+    }
+
+    /**
+     * One pair's closes by bar date, in the direction of the ticker that
+     * answered ({@code fromCurrency} to {@code toCurrency}).
+     */
+    public record RateHistory(String fromCurrency, String toCurrency, NavigableMap<LocalDate, BigDecimal> closes) {
+
+        static RateHistory empty(String fromCurrency, String toCurrency) {
+            return new RateHistory(fromCurrency, toCurrency, new TreeMap<>());
+        }
+
+        public boolean isEmpty() {
+            return closes.isEmpty();
+        }
+
+        /**
+         * The rate converting one unit of {@code currency} (either side of the
+         * pair) on {@code date}: the close of the latest bar on or before it,
+         * at most {@link #LOOKBACK_DAYS} earlier, inverted when the history
+         * runs the other way.
+         */
+        public Optional<BigDecimal> rateOn(String currency, LocalDate date) {
+            Map.Entry<LocalDate, BigDecimal> bar = closes.floorEntry(date);
+            if (bar == null || bar.getKey().isBefore(date.minusDays(LOOKBACK_DAYS))) {
+                return Optional.empty();
+            }
+            return Optional.of(currency.equals(fromCurrency)
+                    ? bar.getValue().setScale(RATE_SCALE, RoundingMode.HALF_UP)
+                    : BigDecimal.ONE.divide(bar.getValue(), RATE_SCALE, RoundingMode.HALF_UP));
+        }
     }
 
     /**

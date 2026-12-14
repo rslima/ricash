@@ -22,10 +22,13 @@ public interface ExchangeRateService {
     /**
      * Gets the rate for converting from one currency to another on a date, for
      * the given user: the latest rate on or before the date among the provider
-     * rates and the user's manual rates (the user's own rate wins on the same
-     * day). When no direct rate exists the inverse pair's is inverted; when
-     * neither exists the rate is fetched from the provider and stored as a
-     * shared provider rate.
+     * rates and the user's manual rates, stored in either direction (an
+     * inverse rate is inverted; on the same day the user's own rate wins, then
+     * the direct one). When there is none, or it is a provider rate more than
+     * a few days older than the date (its pair left the daily refresh), the
+     * provider is asked, within the lookup budget, for the pair's last year up
+     * to the date, all of it stored as shared provider rates; when that brings
+     * nothing, a stale stored rate is still used.
      *
      * @return the exchange rate if available
      */
@@ -80,11 +83,11 @@ public interface ExchangeRateService {
     Optional<ExchangeRate> refreshRate(String fromCurrency, String toCurrency, LocalDate date);
 
     /**
-     * Refreshes today's provider rate for every pair the provider has served
-     * before, and replaces yesterday's with that day's final close (the
-     * previous run stored it before the day ended), in one provider request
-     * per pair. Continues past per-pair failures. Used by the scheduled daily
-     * refresh.
+     * Refreshes today's provider rate for every pair in use (one that recent
+     * transactions converted and that has provider rates), one direction per
+     * pair, and replaces yesterday's with that day's final close (the previous
+     * run stored it before the day ended), in one provider request per pair.
+     * Continues past per-pair failures. Used by the scheduled daily refresh.
      *
      * @return the number of pairs successfully refreshed
      */

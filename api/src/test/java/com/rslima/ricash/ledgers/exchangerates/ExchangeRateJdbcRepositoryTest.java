@@ -1,6 +1,7 @@
 package com.rslima.ricash.ledgers.exchangerates;
 
 import com.rslima.ricash.TestRicashApplication;
+import com.rslima.ricash.testsupport.DbFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,12 +33,16 @@ class ExchangeRateJdbcRepositoryTest {
     @Autowired
     private ExchangeRateRepository exchangeRateRepository;
 
+    private DbFixtures fixtures;
+
     @BeforeEach
     void setUp() {
+        fixtures = new DbFixtures(jdbcClient);
         // Provider rates are shared rows, deliberately left alone by
         // DbFixtures.cleanAll; this suite owns the whole table.
         jdbcClient.sql("DELETE FROM exchange_rates").update();
-        jdbcClient.sql("DELETE FROM users WHERE id IN (:ids)").param("ids", List.of(ALICE, BOB)).update();
+        // The sweep's pairs come from transactions, in any ledger.
+        fixtures.cleanAll();
         jdbcClient.sql("INSERT INTO users (id) VALUES (:alice), (:bob)")
                 .param("alice", ALICE).param("bob", BOB).update();
     }
@@ -209,28 +214,86 @@ class ExchangeRateJdbcRepositoryTest {
 
     // --- provider sweeps ---
 
-    @Test
-    void findDistinctExternalPairs_collapsesDatesAndOrdersByPair() {
-        provider("USD", "BRL", "5.70", LocalDate.of(2026, 7, 14));
-        provider("USD", "BRL", "5.75", LocalDate.of(2026, 7, 15));
-        provider("EUR", "BRL", "6.10", LocalDate.of(2026, 7, 15));
-        provider("BRL", "USD", "0.17", LocalDate.of(2026, 7, 15));
+    /** Transactions dated before this are too old to keep a pair in the daily refresh. */
+    private static final LocalDate USED_SINCE = LocalDate.of(2026, 4, 17);
+    private static final LocalDate RECENTLY = LocalDate.of(2026, 7, 15);
 
-        assertThat(exchangeRateRepository.findDistinctExternalPairs()).containsExactly(
-                new CurrencyPair("BRL", "USD"),
-                new CurrencyPair("EUR", "BRL"),
+    /** Alice's ledger with a BRL, a USD and a EUR account. */
+    private void ledgerWithAccounts() {
+        fixtures.insertLedger("rates-ledger", ALICE, "Rates", "BRL");
+        fixtures.insertAccount("rates-brl", "rates-ledger", null, "Checking", "BRL", "ASSET");
+        fixtures.insertAccount("rates-usd", "rates-ledger", null, "Card", "USD", "LIABILITY");
+        fixtures.insertAccount("rates-eur", "rates-ledger", null, "Euros", "EUR", "ASSET");
+    }
+
+    /** A transaction on {@code date} whose entry in {@code currency} was converted into its account's. */
+    private void conversion(String id, LocalDate date, String currency, String accountId, String accountCurrency) {
+        fixtures.insertTransaction(id, "rates-ledger", "Conversion", date);
+        fixtures.insertEntry(id, accountId, "10.00", "DEBIT", currency, "50.00", accountCurrency);
+    }
+
+    @Test
+    void findPairsToRefresh_onlyThePairsRecentTransactionsConverted() {
+        ledgerWithAccounts();
+        provider("USD", "BRL", "5.70", RECENTLY);
+        provider("GBP", "BRL", "7.00", RECENTLY);
+        provider("EUR", "BRL", "6.10", RECENTLY);
+        conversion("tx-usd", RECENTLY, "USD", "rates-brl", "BRL");
+        // Converted, but too long ago.
+        conversion("tx-eur", USED_SINCE.minusDays(1), "EUR", "rates-brl", "BRL");
+        // A transaction on the first day still counts.
+        conversion("tx-gbp", USED_SINCE, "GBP", "rates-brl", "BRL");
+
+        assertThat(exchangeRateRepository.findPairsToRefresh(USED_SINCE)).containsExactly(
+                new CurrencyPair("GBP", "BRL"),
                 new CurrencyPair("USD", "BRL"));
     }
 
     @Test
-    void findDistinctExternalPairs_ignoresManualOnlyPairs() {
-        // A pair a user only ever maintained by hand stays user-managed.
-        manual(ALICE, "GBP", "BRL", "7.00", LocalDate.of(2026, 7, 15));
-        // A manual rate on an externally served pair does not unenroll it.
-        provider("USD", "BRL", "5.70", LocalDate.of(2026, 7, 14));
-        manual(ALICE, "USD", "BRL", "5.60", LocalDate.of(2026, 7, 15));
+    void findPairsToRefresh_countsConversionsIntoAnEnvelopesCurrency() {
+        ledgerWithAccounts();
+        fixtures.insertEnvelope("rates-envelope", "rates-ledger", "Travel", "BRL");
+        provider("EUR", "USD", "1.08", RECENTLY);
+        provider("EUR", "BRL", "6.10", RECENTLY);
+        // EUR on the USD card, tagged with a BRL envelope: converted twice.
+        fixtures.insertTransaction("tx-trip", "rates-ledger", "Trip", RECENTLY);
+        fixtures.insertEntry("tx-trip", "rates-usd", "10.00", "DEBIT", "EUR", "10.80", "USD", "rates-envelope", "61.00");
 
-        assertThat(exchangeRateRepository.findDistinctExternalPairs()).containsExactly(
+        assertThat(exchangeRateRepository.findPairsToRefresh(USED_SINCE)).containsExactly(
+                new CurrencyPair("EUR", "BRL"),
+                new CurrencyPair("EUR", "USD"));
+    }
+
+    @Test
+    void findPairsToRefresh_oneDirectionPerPair_theLatestThenTheOneAboveOne() {
+        ledgerWithAccounts();
+        conversion("tx-usd", RECENTLY, "USD", "rates-brl", "BRL");
+        conversion("tx-brl", RECENTLY, "BRL", "rates-usd", "USD");
+        conversion("tx-eur", RECENTLY, "EUR", "rates-brl", "BRL");
+        // USD/BRL: the direction with the latest rate.
+        provider("USD", "BRL", "5.70", RECENTLY.minusDays(1));
+        provider("BRL", "USD", "0.17", RECENTLY);
+        // EUR/BRL: both on the same day; the one quoted above 1.
+        provider("BRL", "EUR", "0.16", RECENTLY);
+        provider("EUR", "BRL", "6.10", RECENTLY);
+
+        assertThat(exchangeRateRepository.findPairsToRefresh(USED_SINCE)).containsExactly(
+                new CurrencyPair("BRL", "USD"),
+                new CurrencyPair("EUR", "BRL"));
+    }
+
+    @Test
+    void findPairsToRefresh_ignoresPairsWithoutAProviderRate() {
+        // A pair a user only ever maintained by hand stays user-managed.
+        ledgerWithAccounts();
+        conversion("tx-gbp", RECENTLY, "GBP", "rates-brl", "BRL");
+        manual(ALICE, "GBP", "BRL", "7.00", RECENTLY);
+        // A manual rate on a pair the provider serves does not take it out.
+        conversion("tx-usd", RECENTLY, "USD", "rates-brl", "BRL");
+        provider("USD", "BRL", "5.70", RECENTLY.minusDays(1));
+        manual(ALICE, "USD", "BRL", "5.60", RECENTLY);
+
+        assertThat(exchangeRateRepository.findPairsToRefresh(USED_SINCE)).containsExactly(
                 new CurrencyPair("USD", "BRL"));
     }
 
@@ -266,7 +329,9 @@ class ExchangeRateJdbcRepositoryTest {
     }
 
     @Test
-    void findDistinctExternalPairs_emptyTable_returnsEmptyList() {
-        assertThat(exchangeRateRepository.findDistinctExternalPairs()).isEmpty();
+    void findPairsToRefresh_noTransactions_returnsEmptyList() {
+        provider("USD", "BRL", "5.70", RECENTLY);
+
+        assertThat(exchangeRateRepository.findPairsToRefresh(USED_SINCE)).isEmpty();
     }
 }

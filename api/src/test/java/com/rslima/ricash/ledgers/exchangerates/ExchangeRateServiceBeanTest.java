@@ -1,5 +1,6 @@
 package com.rslima.ricash.ledgers.exchangerates;
 
+import com.rslima.ricash.ledgers.exchangerates.ExternalExchangeRateService.RateHistory;
 import com.rslima.ricash.ledgers.MonetaryAmount;
 import com.rslima.ricash.ledgers.ProviderItemCounter;
 import com.rslima.ricash.users.UserRepository;
@@ -24,6 +25,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,6 +59,8 @@ class ExchangeRateServiceBeanTest {
      */
     private static final LocalDate TODAY = LocalDate.of(2026, 9, 16);
     private static final LocalDate YESTERDAY = TODAY.minusDays(1);
+    /** The daily refresh covers the pairs that transactions dated since then converted. */
+    private static final LocalDate USED_SINCE = TODAY.minusDays(ExchangeRateServiceBean.REFRESH_PAIRS_USED_WITHIN_DAYS);
     private static final Clock FIXED_CLOCK =
             Clock.fixed(Instant.parse("2026-09-16T12:00:00Z"), ZoneOffset.UTC);
 
@@ -86,6 +90,28 @@ class ExchangeRateServiceBeanTest {
     private void stubSaveExternal() {
         when(exchangeRateRepository.saveExternal(any()))
                 .thenAnswer(invocation -> storedAs(invocation.getArgument(0), ExchangeRate.EXTERNAL_API));
+    }
+
+    /** Closes by bar date, in the direction of the ticker that answered: "2026-01-15", "5.50", ... */
+    private static RateHistory history(String from, String to, String... datesAndCloses) {
+        var closes = new TreeMap<LocalDate, BigDecimal>();
+        for (int i = 0; i < datesAndCloses.length; i += 2) {
+            closes.put(LocalDate.parse(datesAndCloses[i]), new BigDecimal(datesAndCloses[i + 1]));
+        }
+        return new RateHistory(from, to, closes);
+    }
+
+    private static ExchangeRate stored(String from, String to, String rate, LocalDate date, String source) {
+        return new ExchangeRate("r-" + from + to + date, from, to, new BigDecimal(rate), date, source, Instant.EPOCH);
+    }
+
+    private void stubStored(String from, String to, ExchangeRate rate) {
+        when(exchangeRateRepository.findRate(USER, from, to, DATE)).thenReturn(Optional.ofNullable(rate));
+    }
+
+    /** The provider lookup a conversion on {@code date} makes: the pair's last year up to that date. */
+    private RateHistory lookUp(String from, String to, LocalDate date) {
+        return externalExchangeRateService.fetchHistory(from, to, date.minusDays(ExchangeRateServiceBean.BACKFILL_DAYS), date);
     }
 
     // --- chart tests ---
@@ -130,6 +156,7 @@ class ExchangeRateServiceBeanTest {
     void getRate_directRate_returnsRate() {
         var rate = new ExchangeRate("id", "USD", "BRL", new BigDecimal("5.50"), DATE, "MANUAL", Instant.now());
         when(exchangeRateRepository.findRate(USER, "USD", "BRL", DATE)).thenReturn(Optional.of(rate));
+        when(exchangeRateRepository.findRate(USER, "BRL", "USD", DATE)).thenReturn(Optional.empty());
 
         var result = exchangeRateService.getRate(USER, "USD", "BRL", DATE);
 
@@ -149,29 +176,126 @@ class ExchangeRateServiceBeanTest {
     }
 
     @Test
-    void getRate_externalFallback_fetchesAndSavesRate() {
-        when(exchangeRateRepository.findRate(USER, "USD", "BRL", DATE)).thenReturn(Optional.empty());
-        when(exchangeRateRepository.findRate(USER, "BRL", "USD", DATE)).thenReturn(Optional.empty());
-        when(externalExchangeRateService.fetchRate("USD", "BRL", DATE)).thenReturn(Optional.of(new BigDecimal("5.50")));
+    void getRate_externalFallback_fetchesTheYearUpToTheDateAndSavesEveryBar() {
+        stubStored("USD", "BRL", null);
+        stubStored("BRL", "USD", null);
+        when(lookUp("USD", "BRL", DATE)).thenReturn(history("USD", "BRL",
+                "2025-03-03", "5.10", "2026-01-14", "5.40", "2026-01-15", "5.50"));
         stubSaveExternal();
 
         var result = exchangeRateService.getRate(USER, "USD", "BRL", DATE);
 
-        assertThat(result).contains(new BigDecimal("5.50"));
-        // Stored as shared provider data, never as the user's own rate.
-        verify(exchangeRateRepository).saveExternal(any(ExchangeRate.class));
+        assertThat(result).contains(new BigDecimal("5.500000"));
+        // Stored as shared provider data, never as the user's own rate, so
+        // the dates before it (a backlog entered newest first) need no lookup.
+        var captor = ArgumentCaptor.forClass(ExchangeRate.class);
+        verify(exchangeRateRepository, times(3)).saveExternal(captor.capture());
+        assertThat(captor.getAllValues())
+                .extracting(r -> r.fromCurrency() + "->" + r.toCurrency() + " " + r.effectiveDate() + " " + r.rate())
+                .containsExactly(
+                        "USD->BRL 2025-03-03 5.100000",
+                        "USD->BRL 2026-01-14 5.400000",
+                        "USD->BRL 2026-01-15 5.500000");
         verify(exchangeRateRepository, never()).saveManual(any(), any());
     }
 
     @Test
+    void getRate_historyFromTheInverseTicker_isStoredItsWayAndInverted() {
+        stubStored("BRL", "USD", null);
+        stubStored("USD", "BRL", null);
+        when(lookUp("BRL", "USD", DATE)).thenReturn(history("USD", "BRL", "2026-01-15", "5.00"));
+        stubSaveExternal();
+
+        assertThat(exchangeRateService.getRate(USER, "BRL", "USD", DATE)).contains(new BigDecimal("0.200000"));
+
+        var captor = ArgumentCaptor.forClass(ExchangeRate.class);
+        verify(exchangeRateRepository).saveExternal(captor.capture());
+        assertThat(captor.getValue().fromCurrency()).isEqualTo("USD");
+        assertThat(captor.getValue().rate()).isEqualByComparingTo("5.00");
+    }
+
+    @Test
     void getRate_externalFails_returnsEmpty() {
-        when(exchangeRateRepository.findRate(USER, "USD", "BRL", DATE)).thenReturn(Optional.empty());
-        when(exchangeRateRepository.findRate(USER, "BRL", "USD", DATE)).thenReturn(Optional.empty());
-        when(externalExchangeRateService.fetchRate("USD", "BRL", DATE)).thenReturn(Optional.empty());
+        stubStored("USD", "BRL", null);
+        stubStored("BRL", "USD", null);
+        when(lookUp("USD", "BRL", DATE)).thenReturn(RateHistory.empty("USD", "BRL"));
 
         var result = exchangeRateService.getRate(USER, "USD", "BRL", DATE);
 
         assertThat(result).isEmpty();
+        verify(exchangeRateRepository, never()).saveExternal(any());
+    }
+
+    @Test
+    void getRate_aNewerInverseRate_beatsAnOlderDirectOne() {
+        // The daily refresh keeps one direction per pair: the other one's
+        // last rate is history, not today's rate.
+        stubStored("USD", "BRL", stored("USD", "BRL", "5.00", DATE.minusDays(3), "EXTERNAL_API"));
+        stubStored("BRL", "USD", stored("BRL", "USD", "0.25", DATE.minusDays(1), "EXTERNAL_API"));
+
+        assertThat(exchangeRateService.getRate(USER, "USD", "BRL", DATE)).contains(new BigDecimal("4.000000"));
+    }
+
+    @Test
+    void getRate_sameDayInBothDirections_prefersTheUsersOwnRateThenTheDirectOne() {
+        stubStored("USD", "BRL", stored("USD", "BRL", "5.00", DATE, "EXTERNAL_API"));
+        stubStored("BRL", "USD", stored("BRL", "USD", "0.25", DATE, "MANUAL"));
+        assertThat(exchangeRateService.getRate(USER, "USD", "BRL", DATE)).contains(new BigDecimal("4.000000"));
+
+        stubStored("BRL", "USD", stored("BRL", "USD", "0.25", DATE, "EXTERNAL_API"));
+        assertThat(exchangeRateService.getRate(USER, "USD", "BRL", DATE)).contains(new BigDecimal("5.00"));
+    }
+
+    @Test
+    void getRate_aStaleProviderRate_asksTheProviderAgain() {
+        // The pair left the daily refresh: its last rate is too old to use as is.
+        stubStored("USD", "BRL", stored("USD", "BRL", "5.00",
+                DATE.minusDays(ExchangeRateServiceBean.STALE_AFTER_DAYS + 1), "EXTERNAL_API"));
+        stubStored("BRL", "USD", null);
+        when(lookUp("USD", "BRL", DATE)).thenReturn(history("USD", "BRL", "2026-01-15", "5.60"));
+        stubSaveExternal();
+
+        assertThat(exchangeRateService.getRate(USER, "USD", "BRL", DATE)).contains(new BigDecimal("5.600000"));
+    }
+
+    @Test
+    void getRate_aStaleProviderRate_isStillUsedWhenTheProviderHasNothingNewer() {
+        stubStored("USD", "BRL", stored("USD", "BRL", "5.00", DATE.minusDays(30), "EXTERNAL_API"));
+        stubStored("BRL", "USD", null);
+        when(lookUp("USD", "BRL", DATE)).thenReturn(RateHistory.empty("USD", "BRL"));
+
+        assertThat(exchangeRateService.getRate(USER, "USD", "BRL", DATE)).contains(new BigDecimal("5.00"));
+    }
+
+    @Test
+    void getRate_aRecentProviderRate_isNotStale() {
+        stubStored("USD", "BRL", stored("USD", "BRL", "5.00",
+                DATE.minusDays(ExchangeRateServiceBean.STALE_AFTER_DAYS), "EXTERNAL_API"));
+        stubStored("BRL", "USD", null);
+
+        assertThat(exchangeRateService.getRate(USER, "USD", "BRL", DATE)).contains(new BigDecimal("5.00"));
+        verifyNoInteractions(externalExchangeRateService);
+    }
+
+    @Test
+    void getRate_anOldManualRate_isNeverStale() {
+        // The user keeps that pair by hand.
+        stubStored("USD", "BRL", stored("USD", "BRL", "5.00", DATE.minusDays(400), "MANUAL"));
+        stubStored("BRL", "USD", null);
+
+        assertThat(exchangeRateService.getRate(USER, "USD", "BRL", DATE)).contains(new BigDecimal("5.00"));
+        verifyNoInteractions(externalExchangeRateService);
+    }
+
+    @Test
+    void getRate_aFutureDate_judgesStalenessAgainstToday() {
+        LocalDate nextMonth = TODAY.plusDays(30);
+        when(exchangeRateRepository.findRate(USER, "USD", "BRL", nextMonth))
+                .thenReturn(Optional.of(stored("USD", "BRL", "5.00", YESTERDAY, "EXTERNAL_API")));
+        when(exchangeRateRepository.findRate(USER, "BRL", "USD", nextMonth)).thenReturn(Optional.empty());
+
+        assertThat(exchangeRateService.getRate(USER, "USD", "BRL", nextMonth)).contains(new BigDecimal("5.00"));
+        verifyNoInteractions(externalExchangeRateService);
     }
 
     @Test
@@ -189,6 +313,7 @@ class ExchangeRateServiceBeanTest {
         // A user's manual rate for a made-up code keeps working; only the provider is off limits.
         when(exchangeRateRepository.findRate(USER, "QQQ", "BRL", DATE))
                 .thenReturn(Optional.of(new ExchangeRate("r1", "QQQ", "BRL", new BigDecimal("2.000000"), DATE, "MANUAL", Instant.EPOCH)));
+        when(exchangeRateRepository.findRate(USER, "BRL", "QQQ", DATE)).thenReturn(Optional.empty());
 
         assertThat(exchangeRateService.getRate(USER, "QQQ", "BRL", DATE)).contains(new BigDecimal("2.000000"));
         verifyNoInteractions(externalExchangeRateService);
@@ -197,50 +322,52 @@ class ExchangeRateServiceBeanTest {
     @Test
     void getRate_afterTheUsersDailyLimit_stopsAskingTheProvider() {
         when(exchangeRateRepository.findRate(any(), any(), any(), any())).thenReturn(Optional.empty());
-        when(externalExchangeRateService.fetchRate(any(), any(), any())).thenReturn(Optional.empty());
+        when(externalExchangeRateService.fetchHistory(any(), any(), any(), any())).thenReturn(RateHistory.empty("USD", "BRL"));
 
         for (int i = 0; i < USER_LOOKUPS_PER_DAY + 3; i++) {
             assertThat(exchangeRateService.getRate(USER, "USD", "BRL", DATE.minusDays(i))).isEmpty();
         }
-        verify(externalExchangeRateService, times(USER_LOOKUPS_PER_DAY)).fetchRate(any(), any(), any());
+        verify(externalExchangeRateService, times(USER_LOOKUPS_PER_DAY)).fetchHistory(any(), any(), any(), any());
 
         // Another user still has their own lookups.
         exchangeRateService.getRate("user-2", "USD", "BRL", DATE);
-        verify(externalExchangeRateService, times(USER_LOOKUPS_PER_DAY + 1)).fetchRate(any(), any(), any());
+        verify(externalExchangeRateService, times(USER_LOOKUPS_PER_DAY + 1)).fetchHistory(any(), any(), any(), any());
     }
 
     @Test
     void getRate_afterTheDailyLimitForAllUsers_stopsAskingTheProvider() {
         when(exchangeRateRepository.findRate(any(), any(), any(), any())).thenReturn(Optional.empty());
-        when(externalExchangeRateService.fetchRate(any(), any(), any())).thenReturn(Optional.empty());
+        when(externalExchangeRateService.fetchHistory(any(), any(), any(), any())).thenReturn(RateHistory.empty("USD", "BRL"));
 
         for (int i = 0; i < LOOKUPS_PER_DAY + 2; i++) {
             exchangeRateService.getRate("user-" + i, "USD", "BRL", DATE);
         }
 
-        verify(externalExchangeRateService, times(LOOKUPS_PER_DAY)).fetchRate(any(), any(), any());
+        verify(externalExchangeRateService, times(LOOKUPS_PER_DAY)).fetchHistory(any(), any(), any(), any());
     }
 
     @Test
     void getRate_storedRates_spendNoLookups() {
         when(exchangeRateRepository.findRate(USER, "USD", "BRL", DATE))
                 .thenReturn(Optional.of(new ExchangeRate("r1", "USD", "BRL", new BigDecimal("5.000000"), DATE, "EXTERNAL_API", Instant.EPOCH)));
+        when(exchangeRateRepository.findRate(USER, "BRL", "USD", DATE)).thenReturn(Optional.empty());
         for (int i = 0; i < 10; i++) {
             exchangeRateService.getRate(USER, "USD", "BRL", DATE);
         }
 
         when(exchangeRateRepository.findRate(USER, "EUR", "BRL", DATE)).thenReturn(Optional.empty());
         when(exchangeRateRepository.findRate(USER, "BRL", "EUR", DATE)).thenReturn(Optional.empty());
-        when(externalExchangeRateService.fetchRate("EUR", "BRL", DATE)).thenReturn(Optional.empty());
+        when(lookUp("EUR", "BRL", DATE)).thenReturn(RateHistory.empty("EUR", "BRL"));
         exchangeRateService.getRate(USER, "EUR", "BRL", DATE);
 
-        verify(externalExchangeRateService).fetchRate("EUR", "BRL", DATE);
+        verify(externalExchangeRateService, times(1)).fetchHistory(any(), any(), any(), any());
     }
 
     @Test
     void refreshRate_isNotLimitedByTheUsersBudget() {
         // The admin fetch spends quota deliberately; the users' budget does not apply to it.
         when(exchangeRateRepository.findRate(any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(externalExchangeRateService.fetchHistory(any(), any(), any(), any())).thenReturn(RateHistory.empty("USD", "BRL"));
         when(externalExchangeRateService.fetchRate(any(), any(), any())).thenReturn(Optional.empty());
         for (int i = 0; i < LOOKUPS_PER_DAY; i++) {
             exchangeRateService.getRate("user-" + i, "USD", "BRL", DATE);
@@ -248,7 +375,7 @@ class ExchangeRateServiceBeanTest {
 
         exchangeRateService.refreshRate("USD", "BRL", DATE);
 
-        verify(externalExchangeRateService, times(LOOKUPS_PER_DAY + 1)).fetchRate(any(), any(), any());
+        verify(externalExchangeRateService).fetchRate("USD", "BRL", DATE);
     }
 
     // --- convert tests ---
@@ -280,7 +407,7 @@ class ExchangeRateServiceBeanTest {
         var amount = new MonetaryAmount(BigDecimal.TEN, "USD");
         when(exchangeRateRepository.findRate(USER, "USD", "BRL", DATE)).thenReturn(Optional.empty());
         when(exchangeRateRepository.findRate(USER, "BRL", "USD", DATE)).thenReturn(Optional.empty());
-        when(externalExchangeRateService.fetchRate("USD", "BRL", DATE)).thenReturn(Optional.empty());
+        when(lookUp("USD", "BRL", DATE)).thenReturn(RateHistory.empty("USD", "BRL"));
 
         var result = exchangeRateService.convert(USER, amount, "BRL", DATE);
 
@@ -430,15 +557,14 @@ class ExchangeRateServiceBeanTest {
 
     @Test
     void refreshAllKnownRates_refreshesTodayAndSettlesYesterday_inOneRequestPerPair() {
-        when(exchangeRateRepository.findDistinctExternalPairs()).thenReturn(List.of(
+        when(exchangeRateRepository.findPairsToRefresh(USED_SINCE)).thenReturn(List.of(
                 new CurrencyPair("USD", "BRL"),
                 new CurrencyPair("EUR", "BRL")));
-        when(externalExchangeRateService.fetchRates("USD", "BRL", List.of(YESTERDAY, TODAY))).thenReturn(Map.of(
-                YESTERDAY, new BigDecimal("5.700000"),
-                TODAY, new BigDecimal("5.750000")));
+        when(externalExchangeRateService.fetchHistory("USD", "BRL", YESTERDAY, TODAY)).thenReturn(history("USD", "BRL",
+                YESTERDAY.toString(), "5.70", TODAY.toString(), "5.75"));
         // No bar for yesterday: only today's rate is stored.
-        when(externalExchangeRateService.fetchRates("EUR", "BRL", List.of(YESTERDAY, TODAY)))
-                .thenReturn(Map.of(TODAY, new BigDecimal("6.100000")));
+        when(externalExchangeRateService.fetchHistory("EUR", "BRL", YESTERDAY, TODAY))
+                .thenReturn(history("EUR", "BRL", TODAY.toString(), "6.10"));
         stubSaveExternal();
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isEqualTo(2);
@@ -460,13 +586,13 @@ class ExchangeRateServiceBeanTest {
 
     @Test
     void refreshAllKnownRates_continuesAfterSinglePairFailure() {
-        when(exchangeRateRepository.findDistinctExternalPairs()).thenReturn(List.of(
+        when(exchangeRateRepository.findPairsToRefresh(USED_SINCE)).thenReturn(List.of(
                 new CurrencyPair("USD", "BRL"),
                 new CurrencyPair("EUR", "BRL")));
-        when(externalExchangeRateService.fetchRates("USD", "BRL", List.of(YESTERDAY, TODAY)))
+        when(externalExchangeRateService.fetchHistory("USD", "BRL", YESTERDAY, TODAY))
                 .thenThrow(new IllegalStateException("boom"));
-        when(externalExchangeRateService.fetchRates("EUR", "BRL", List.of(YESTERDAY, TODAY)))
-                .thenReturn(Map.of(TODAY, new BigDecimal("6.100000")));
+        when(externalExchangeRateService.fetchHistory("EUR", "BRL", YESTERDAY, TODAY))
+                .thenReturn(history("EUR", "BRL", TODAY.toString(), "6.10"));
         stubSaveExternal();
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isEqualTo(1);
@@ -476,9 +602,10 @@ class ExchangeRateServiceBeanTest {
 
     @Test
     void refreshAllKnownRates_pairWithoutExternalRate_isNotCounted() {
-        when(exchangeRateRepository.findDistinctExternalPairs()).thenReturn(List.of(
+        when(exchangeRateRepository.findPairsToRefresh(USED_SINCE)).thenReturn(List.of(
                 new CurrencyPair("USD", "XXX")));
-        when(externalExchangeRateService.fetchRates("USD", "XXX", List.of(YESTERDAY, TODAY))).thenReturn(Map.of());
+        when(externalExchangeRateService.fetchHistory("USD", "XXX", YESTERDAY, TODAY))
+                .thenReturn(RateHistory.empty("USD", "XXX"));
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isZero();
         assertThat(items("exchange-rate-refresh", "unavailable")).isEqualTo(1);
@@ -486,8 +613,25 @@ class ExchangeRateServiceBeanTest {
     }
 
     @Test
-    void refreshAllKnownRates_noStoredPairs_returnsZeroWithoutFetching() {
-        when(exchangeRateRepository.findDistinctExternalPairs()).thenReturn(List.of());
+    void refreshAllKnownRates_inverseTickerAnswer_isStoredInItsDirection() {
+        // Stored that way, the pair is refreshed in that direction from the
+        // next run on: one request instead of two.
+        when(exchangeRateRepository.findPairsToRefresh(USED_SINCE)).thenReturn(List.of(new CurrencyPair("BRL", "USD")));
+        when(externalExchangeRateService.fetchHistory("BRL", "USD", YESTERDAY, TODAY))
+                .thenReturn(history("USD", "BRL", TODAY.toString(), "5.75"));
+        stubSaveExternal();
+
+        assertThat(exchangeRateService.refreshAllKnownRates()).isEqualTo(1);
+
+        var captor = ArgumentCaptor.forClass(ExchangeRate.class);
+        verify(exchangeRateRepository).saveExternal(captor.capture());
+        assertThat(captor.getValue().fromCurrency() + "->" + captor.getValue().toCurrency() + " " + captor.getValue().rate())
+                .isEqualTo("USD->BRL 5.750000");
+    }
+
+    @Test
+    void refreshAllKnownRates_noPairsInUse_returnsZeroWithoutFetching() {
+        when(exchangeRateRepository.findPairsToRefresh(USED_SINCE)).thenReturn(List.of());
 
         assertThat(exchangeRateService.refreshAllKnownRates()).isZero();
         verifyNoInteractions(externalExchangeRateService);
