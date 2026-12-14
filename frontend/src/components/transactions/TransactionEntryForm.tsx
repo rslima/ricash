@@ -76,6 +76,7 @@ export function TransactionEntryForm({
                     value={entry.accountId}
                     onValueChange={(value) => form.updateEntry(index, "accountId", value)}
                     placeholder={t("transactions.selectAccount")}
+                    hideInactive
                   />
                 </div>
                 <Input

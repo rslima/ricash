@@ -1,5 +1,5 @@
 import { apiClient } from "./client"
-import type { JsonApiListResponse, JsonApiResource, JsonApiResponse, AccountResource, PaginationParams } from "./types"
+import type { JsonApiListResponse, JsonApiResource, JsonApiResponse, AccountResource, AccountStatus, PaginationParams } from "./types"
 import { attributesWithId } from "./jsonapi"
 
 // The balance-summary report, flattened from its JSON:API document (see attributesWithId)
@@ -40,6 +40,8 @@ export interface UpdateAccountData {
   type: "ASSET" | "LIABILITY" | "EQUITY" | "INCOME" | "EXPENSE"
   currency: string
   parentAccountId?: string | null
+  /** Omitted: the account keeps its status. */
+  status?: AccountStatus
 }
 
 export async function updateAccount(

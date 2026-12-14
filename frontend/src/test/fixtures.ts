@@ -39,6 +39,7 @@ export function makeAccount(overrides?: ResourceOverrides<AccountResource>): Acc
       name: "Checking Account",
       type: "ASSET",
       currency: "USD",
+      status: "ACTIVE",
       balance: 1000,
       description: "Main checking account",
       parentAccountId: null,

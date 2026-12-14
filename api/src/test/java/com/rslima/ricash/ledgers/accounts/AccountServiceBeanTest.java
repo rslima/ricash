@@ -127,12 +127,12 @@ class AccountServiceBeanTest {
 
     @Test
     void update_existingAccount() {
-        var request = new UpdateAccountRequest("Updated", "Desc", AccountType.ASSET, "USD", null);
+        var request = new UpdateAccountRequest("Updated", "Desc", AccountType.ASSET, "USD", null, null);
         var updatedAccount = createTestAccount();
 
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
         when(accountRepository.findById(LEDGER_ID, ACCOUNT_ID)).thenReturn(Optional.of(createTestAccount()));
-        when(accountRepository.update(LEDGER_ID, ACCOUNT_ID, "Updated", "Desc", AccountType.ASSET, "USD", null))
+        when(accountRepository.update(LEDGER_ID, ACCOUNT_ID, "Updated", "Desc", AccountType.ASSET, "USD", null, AccountStatus.ACTIVE))
                 .thenReturn(updatedAccount);
 
         var result = accountService.update(USER_ID, LEDGER_SLUG, ACCOUNT_ID, request);
@@ -141,8 +141,34 @@ class AccountServiceBeanTest {
     }
 
     @Test
+    void update_withAStatus_setsIt() {
+        var request = new UpdateAccountRequest("Checking", null, AccountType.ASSET, "USD", null, AccountStatus.INACTIVE);
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(accountRepository.findById(LEDGER_ID, ACCOUNT_ID)).thenReturn(Optional.of(createTestAccount()));
+
+        accountService.update(USER_ID, LEDGER_SLUG, ACCOUNT_ID, request);
+
+        verify(accountRepository).update(LEDGER_ID, ACCOUNT_ID, "Checking", null, AccountType.ASSET, "USD", null,
+                AccountStatus.INACTIVE);
+    }
+
+    @Test
+    void update_withoutAStatus_keepsTheCurrentOne() {
+        var request = new UpdateAccountRequest("Checking", null, AccountType.ASSET, "USD", null, null);
+        var inactive = new Account(ACCOUNT_ID, "checking", "Checking", null, "USD", AccountType.ASSET,
+                AccountStatus.INACTIVE, BigDecimal.ZERO, Instant.now(), null, List.of());
+        when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
+        when(accountRepository.findById(LEDGER_ID, ACCOUNT_ID)).thenReturn(Optional.of(inactive));
+
+        accountService.update(USER_ID, LEDGER_SLUG, ACCOUNT_ID, request);
+
+        verify(accountRepository).update(LEDGER_ID, ACCOUNT_ID, "Checking", null, AccountType.ASSET, "USD", null,
+                AccountStatus.INACTIVE);
+    }
+
+    @Test
     void update_currencyOfAnAccountWithTransactions_throwsWithoutWriting() {
-        var request = new UpdateAccountRequest("Checking", null, AccountType.ASSET, "BRL", null);
+        var request = new UpdateAccountRequest("Checking", null, AccountType.ASSET, "BRL", null, null);
 
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
         when(accountRepository.findById(LEDGER_ID, ACCOUNT_ID)).thenReturn(Optional.of(createTestAccount()));
@@ -150,12 +176,12 @@ class AccountServiceBeanTest {
 
         assertThatThrownBy(() -> accountService.update(USER_ID, LEDGER_SLUG, ACCOUNT_ID, request))
                 .isInstanceOf(AccountCurrencyLockedException.class);
-        verify(accountRepository, never()).update(any(), any(), any(), any(), any(), any(), any());
+        verify(accountRepository, never()).update(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void update_currencyOfAnUnusedAccount_isAllowed() {
-        var request = new UpdateAccountRequest("Checking", null, AccountType.ASSET, "BRL", null);
+        var request = new UpdateAccountRequest("Checking", null, AccountType.ASSET, "BRL", null, null);
 
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
         when(accountRepository.findById(LEDGER_ID, ACCOUNT_ID)).thenReturn(Optional.of(createTestAccount()));
@@ -163,13 +189,13 @@ class AccountServiceBeanTest {
 
         accountService.update(USER_ID, LEDGER_SLUG, ACCOUNT_ID, request);
 
-        verify(accountRepository).update(LEDGER_ID, ACCOUNT_ID, "Checking", null, AccountType.ASSET, "BRL", null);
+        verify(accountRepository).update(LEDGER_ID, ACCOUNT_ID, "Checking", null, AccountType.ASSET, "BRL", null, AccountStatus.ACTIVE);
     }
 
     @Test
     void update_sameCurrency_skipsTheTransactionsCheck() {
         // Renaming an account with transactions must keep working.
-        var request = new UpdateAccountRequest("Main checking", null, AccountType.ASSET, "USD", null);
+        var request = new UpdateAccountRequest("Main checking", null, AccountType.ASSET, "USD", null, null);
 
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
         when(accountRepository.findById(LEDGER_ID, ACCOUNT_ID)).thenReturn(Optional.of(createTestAccount()));
@@ -177,12 +203,12 @@ class AccountServiceBeanTest {
         accountService.update(USER_ID, LEDGER_SLUG, ACCOUNT_ID, request);
 
         verify(accountRepository, never()).hasTransactions(any());
-        verify(accountRepository).update(LEDGER_ID, ACCOUNT_ID, "Main checking", null, AccountType.ASSET, "USD", null);
+        verify(accountRepository).update(LEDGER_ID, ACCOUNT_ID, "Main checking", null, AccountType.ASSET, "USD", null, AccountStatus.ACTIVE);
     }
 
     @Test
     void update_notFound_throws() {
-        var request = new UpdateAccountRequest("Updated", "Desc", AccountType.ASSET, "USD", null);
+        var request = new UpdateAccountRequest("Updated", "Desc", AccountType.ASSET, "USD", null, null);
 
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
         when(accountRepository.findById(LEDGER_ID, ACCOUNT_ID)).thenReturn(Optional.empty());
@@ -221,7 +247,7 @@ class AccountServiceBeanTest {
 
     @Test
     void update_selfAsParent_throwsWithoutWriting() {
-        var request = new UpdateAccountRequest("Checking", null, AccountType.ASSET, "USD", ACCOUNT_ID);
+        var request = new UpdateAccountRequest("Checking", null, AccountType.ASSET, "USD", ACCOUNT_ID, null);
 
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
         when(accountRepository.findById(LEDGER_ID, ACCOUNT_ID)).thenReturn(Optional.of(createTestAccount()));
@@ -232,12 +258,12 @@ class AccountServiceBeanTest {
         assertThatThrownBy(() -> accountService.update(USER_ID, LEDGER_SLUG, ACCOUNT_ID, request))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("cannot be its own parent");
-        verify(accountRepository, never()).update(any(), any(), any(), any(), any(), any(), any());
+        verify(accountRepository, never()).update(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void update_descendantAsParent_throwsWithoutWriting() {
-        var request = new UpdateAccountRequest("Checking", null, AccountType.ASSET, "USD", "grandchild-id");
+        var request = new UpdateAccountRequest("Checking", null, AccountType.ASSET, "USD", "grandchild-id", null);
 
         when(ledgerRepository.findRefBySlug(USER_ID, LEDGER_SLUG)).thenReturn(Optional.of(createTestLedger()));
         when(accountRepository.findById(LEDGER_ID, ACCOUNT_ID)).thenReturn(Optional.of(createTestAccount()));
@@ -250,7 +276,7 @@ class AccountServiceBeanTest {
         assertThatThrownBy(() -> accountService.update(USER_ID, LEDGER_SLUG, ACCOUNT_ID, request))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("descendants");
-        verify(accountRepository, never()).update(any(), any(), any(), any(), any(), any(), any());
+        verify(accountRepository, never()).update(any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
