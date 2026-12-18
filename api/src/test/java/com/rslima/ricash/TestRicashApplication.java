@@ -31,7 +31,7 @@ public class TestRicashApplication {
 
 	@Bean
 	JwtClaimProperties jwtClaimProperties() {
-		return new JwtClaimProperties("preferred_username", "", WebTestConfiguration.ROLES_CLAIM);
+		return new JwtClaimProperties("", WebTestConfiguration.ROLES_CLAIM);
 	}
 
 	@Bean

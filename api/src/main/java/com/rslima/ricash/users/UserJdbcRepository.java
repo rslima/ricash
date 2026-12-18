@@ -28,14 +28,6 @@ public class UserJdbcRepository implements UserRepository {
     }
 
     @Override
-    public int relink(String legacyId, String subject) {
-        return jdbcClient.sql(sqlFiles.load("users/relink.sql"))
-                .param("legacyId", legacyId)
-                .param("subject", subject)
-                .update();
-    }
-
-    @Override
     public void delete(String id) {
         jdbcClient.sql(sqlFiles.load("users/delete.sql"))
                 .param("id", id)

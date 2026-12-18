@@ -18,11 +18,6 @@ public class UserConfiguration {
     }
 
     @Bean
-    public LegacyUserLinker legacyUserLinker(UserRepository userRepository) {
-        return new LegacyUserLinker(userRepository);
-    }
-
-    @Bean
     public IdentityProviderUsers identityProviderUsers(RestClient.Builder restClientBuilder,
                                                        IdentityProviderProperties identityProviderProperties) {
         return identityProviderProperties.managementConfigured()

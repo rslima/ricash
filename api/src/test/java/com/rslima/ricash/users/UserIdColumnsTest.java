@@ -11,9 +11,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
- * The migrated schema holds what moving a pre-V17 user to their token subject
- * (users/relink.sql) relies on, for every table that references users,
- * including tables added later.
+ * The migrated schema holds what renaming a user relies on, for every table
+ * that references users, including tables added later: moving a pre-V17 user
+ * (keyed by their old preferred_username) to their token subject is now one
+ * UPDATE of users.id run by hand (CLAUDE.md, Known Follow-ups), and every row
+ * they own must follow it.
  */
 @SpringBootTest
 @Import(TestRicashApplication.class)
@@ -34,7 +36,7 @@ class UserIdColumnsTest {
 
         assertThat(foreignKeys)
                 .contains(tuple("ledgers", "c"), tuple("exchange_rates", "c"))
-                // 'c' = ON UPDATE CASCADE; anything else would strand the rows on relink.
+                // 'c' = ON UPDATE CASCADE; anything else would strand the rows on a rename.
                 .allSatisfy(foreignKey -> assertThat(foreignKey.toList().get(1)).isEqualTo("c"));
     }
 

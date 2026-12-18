@@ -53,11 +53,9 @@ resource "auth0_action" "add_claims" {
     exports.onExecutePostLogin = async (event, api) => {
       const namespace = "https://ricash.app";
 
-      // The API keys users by sub, but moves a user created before it did so
-      // (keyed by preferred_username, usually the email) to their sub on their
-      // first request. An unverified email is only a claim: anyone can sign
-      // up for a password account with someone else's address, and would
-      // then take over that user's old account. Google sign-ins arrive
+      // An unverified email is only a claim: anyone can sign up for a
+      // password account with someone else's address. Such an account stays
+      // out until its owner confirms the address. Google sign-ins arrive
       // verified.
       if (!event.user.email_verified) {
         api.access.deny(event.request.language?.startsWith("pt")

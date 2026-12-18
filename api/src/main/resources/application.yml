@@ -121,9 +121,6 @@ jdbc:
 ricash:
   security:
     jwt:
-      # Users are keyed by the token's sub. Users created before V17 are stored
-      # under this claim until their first request moves them to their sub.
-      legacy-user-claim: preferred_username
       audience: ""
       # Keycloak's realm roles; give your dev user the realm role "admin" for
       # the admin-only endpoints.
