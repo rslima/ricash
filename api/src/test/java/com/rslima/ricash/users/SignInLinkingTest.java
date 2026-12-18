@@ -43,7 +43,6 @@ class SignInLinkingTest {
 
     private static final String ALICE = "auth0|alice";
     private static final String ALICE_GOOGLE = "google-oauth2|alice";
-    private static final String ALICE_OLD_ID = "alice@example.com";
     private static final String OTHER_TOKEN = "alice-google-token";
     private static final LocalDate DAY = LocalDate.of(2026, 7, 14);
 
@@ -79,7 +78,6 @@ class SignInLinkingTest {
                 .header("alg", "none")
                 .subject(ALICE_GOOGLE)
                 .issuedAt(Instant.now())
-                .claim("preferred_username", ALICE_OLD_ID)
                 .build()).when(jwtDecoder).decode(OTHER_TOKEN);
     }
 
@@ -146,19 +144,6 @@ class SignInLinkingTest {
                     .param("userId", ALICE_GOOGLE).query(Long.class).single())
                     .as(column).isZero();
         }
-    }
-
-    @Test
-    void link_bringsAlongAPreV17UserStoredUnderTheOtherSignInsUsername() throws Exception {
-        fixtures.insertUser(ALICE_OLD_ID);
-        fixtures.insertLedger("old-savings", ALICE_OLD_ID, "Savings", "BRL");
-        fixtures.insertManualExchangeRate("old-gbp", ALICE_OLD_ID, "GBP", "BRL", "7.20", DAY);
-
-        linkGoogle().andExpect(status().isNoContent());
-
-        assertThat(ledgers()).contains(tuple("old-savings", ALICE, "savings", "Savings"));
-        assertThat(manualRates()).contains(tuple("old-gbp", ALICE));
-        assertThat(jdbcClient.sql("SELECT id FROM users").query(String.class).list()).containsExactly(ALICE);
     }
 
     @Test

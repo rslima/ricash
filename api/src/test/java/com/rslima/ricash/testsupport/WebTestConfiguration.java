@@ -4,8 +4,6 @@ import com.rslima.ricash.configuration.CorsProperties;
 import com.rslima.ricash.configuration.JwtClaimProperties;
 import com.rslima.ricash.configuration.JwtRolesConverter;
 import com.rslima.ricash.ledgers.DateRanges;
-import com.rslima.ricash.users.LegacyUserLinker;
-import com.rslima.ricash.users.UserRepository;
 import com.rslima.ricash.web.AuthenticatedUser;
 import com.rslima.ricash.web.PagedModels;
 import com.rslima.ricash.web.Pages;
@@ -45,17 +43,7 @@ public class WebTestConfiguration {
 
     @Bean
     JwtClaimProperties jwtClaimProperties() {
-        return new JwtClaimProperties("preferred_username", "", ROLES_CLAIM);
-    }
-
-    /**
-     * For the interceptor web/WebConfiguration registers. {@link #jwtFor}
-     * tokens carry the same subject and preferred_username, so it never
-     * reaches the repository.
-     */
-    @Bean
-    LegacyUserLinker legacyUserLinker() {
-        return new LegacyUserLinker(mock(UserRepository.class));
+        return new JwtClaimProperties("", ROLES_CLAIM);
     }
 
     /** The time web tests run at; controllers that check token ages read it. */
@@ -73,11 +61,10 @@ public class WebTestConfiguration {
 
     /**
      * MockMvc post-processor authenticating the request as the given user: the
-     * subject is the user id. preferred_username carries the same value, so
-     * the pre-V17 user link has nothing to move.
+     * subject is the user id.
      */
     public static SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor jwtFor(String userId) {
-        return jwt().jwt(builder -> builder.subject(userId).claim("preferred_username", userId));
+        return jwt().jwt(builder -> builder.subject(userId));
     }
 
     /**
@@ -87,7 +74,7 @@ public class WebTestConfiguration {
      */
     public static SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor adminJwtFor(String userId) {
         return jwt()
-                .jwt(builder -> builder.subject(userId).claim("preferred_username", userId)
+                .jwt(builder -> builder.subject(userId)
                         .claim("realm_access", Map.of("roles", List.of(AuthenticatedUser.ADMIN_ROLE))))
                 .authorities(new JwtRolesConverter(ROLES_CLAIM));
     }

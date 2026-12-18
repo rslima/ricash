@@ -116,7 +116,6 @@ class CurrentUserControllerTest {
                 .header("alg", "none")
                 .subject("google-oauth2|999")
                 .issuedAt(issuedAt)
-                .claim("preferred_username", "someone@example.com")
                 .build()).when(jwtDecoder).decode(OTHER_TOKEN);
     }
 
@@ -152,7 +151,7 @@ class CurrentUserControllerTest {
 
         link("{\"accessToken\":\"" + OTHER_TOKEN + "\"}").andExpect(status().isNoContent());
 
-        verify(userService).linkSignInMethod("auth0|someone", "google-oauth2|999", "someone@example.com");
+        verify(userService).linkSignInMethod("auth0|someone", "google-oauth2|999");
     }
 
     @Test
@@ -163,7 +162,7 @@ class CurrentUserControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].detail", is("The other sign-in is too old to link; sign in with it again.")));
 
-        verify(userService, never()).linkSignInMethod(any(), any(), any());
+        verify(userService, never()).linkSignInMethod(any(), any());
     }
 
     @Test
@@ -173,7 +172,7 @@ class CurrentUserControllerTest {
 
         link("{\"accessToken\":\"" + OTHER_TOKEN + "\"}").andExpect(status().isBadRequest());
 
-        verify(userService, never()).linkSignInMethod(any(), any(), any());
+        verify(userService, never()).linkSignInMethod(any(), any());
     }
 
     @Test
@@ -187,7 +186,7 @@ class CurrentUserControllerTest {
     void link_refusedByTheIdentityProvider_is409() throws Exception {
         givenOtherSignIn(NOW.minusSeconds(30));
         doThrow(new SignInMethodNotLinkableException())
-                .when(userService).linkSignInMethod(any(), any(), any());
+                .when(userService).linkSignInMethod(any(), any());
 
         link("{\"accessToken\":\"" + OTHER_TOKEN + "\"}").andExpect(status().isConflict());
     }

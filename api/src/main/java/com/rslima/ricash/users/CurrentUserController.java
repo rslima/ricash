@@ -1,6 +1,5 @@
 package com.rslima.ricash.users;
 
-import com.rslima.ricash.configuration.JwtClaimProperties;
 import com.rslima.ricash.web.AuthenticatedUser;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -41,7 +40,6 @@ public class CurrentUserController {
     private final AuthenticatedUser authenticatedUser;
     private final UserService userService;
     private final JwtDecoder jwtDecoder;
-    private final JwtClaimProperties jwtClaimProperties;
     private final Clock clock;
 
     /**
@@ -96,8 +94,7 @@ public class CurrentUserController {
         if (other.getSubject() == null || other.getSubject().isBlank()) {
             throw new IllegalArgumentException("The other sign-in has no subject and cannot be linked.");
         }
-        userService.linkSignInMethod(authenticatedUser.userId(principal), other.getSubject(),
-                other.getClaimAsString(jwtClaimProperties.legacyUserClaim()));
+        userService.linkSignInMethod(authenticatedUser.userId(principal), other.getSubject());
         return ResponseEntity.noContent().build();
     }
 
