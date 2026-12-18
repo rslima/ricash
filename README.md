@@ -11,7 +11,7 @@ Personal finance manager built on double-entry bookkeeping. Ricash tracks ledger
 | `frontend/android`, `frontend/ios` | Capacitor native shells around the same web build |
 | `infra/` | Terraform for the production stack (DigitalOcean App Platform, managed Postgres, container registry, Auth0) |
 | `docs/` | Longer-form docs, e.g. `frontend-walkthrough.md` |
-| `.github/workflows/` | CI for backend and frontend, plus deploy jobs |
+| `.github/workflows/` | CI for backend and frontend, plus the API's deploy job |
 | `pom.xml` | Aggregator that builds `api` and `frontend` together (`./mvnw` at the root) |
 
 ## Features
