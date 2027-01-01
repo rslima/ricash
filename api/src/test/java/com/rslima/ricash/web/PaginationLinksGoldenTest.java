@@ -12,8 +12,11 @@ import com.rslima.ricash.ledgers.transactions.TransactionController;
 import com.rslima.ricash.ledgers.transactions.TransactionMapperImpl;
 import com.rslima.ricash.ledgers.transactions.TransactionService;
 import com.rslima.ricash.testsupport.WebTestConfiguration;
+import com.jayway.jsonpath.JsonPath;
 import com.toedter.spring.hateoas.jsonapi.JsonApiMediaTypeConfiguration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -24,6 +27,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -32,6 +36,9 @@ import static com.rslima.ricash.testsupport.WebTestConfiguration.jwtFor;
 import static com.toedter.spring.hateoas.jsonapi.MediaTypes.JSON_API_VALUE;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -127,5 +134,38 @@ class PaginationLinksGoldenTest {
                         is("http://localhost/v1/ledgers/main/transactions?page%5Bnumber%5D=0&page%5Bsize%5D=20&description=Salary&year=2026")))
                 .andExpect(jsonPath("$.links.next",
                         is("http://localhost/v1/ledgers/main/transactions?page%5Bnumber%5D=1&page%5Bsize%5D=20&description=Salary&year=2026")));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+            Sal ary        | Sal%20ary
+            Açúcar à noite | A%C3%A7%C3%BAcar%20%C3%A0%20noite
+            50% + a&b=c #1 | 50%25%20%2B%20a%26b%3Dc%20%231
+            Sal%20ary      | Sal%2520ary
+            {x}            | %7Bx%7D
+            """)
+    void transactionList_filterWithCharactersToEscape_isEncodedOnceAndSurvivesFollowingNext(
+            String description, String encoded) throws Exception {
+        var transaction = new Transaction("tx-1", LocalDate.of(2026, 1, 10), Instant.now(), "Salary", List.of(), List.of());
+        var page = new PageImpl<>(List.of(transaction), PageRequest.of(0, 20), 25);
+        when(transactionService.searchByDescription(any(), any(), any(), any())).thenReturn(page);
+
+        var body = mockMvc.perform(get("/v1/ledgers/main/transactions")
+                        .param("description", description)
+                        .with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.links.self",
+                        is("http://localhost/v1/ledgers/main/transactions?page%5Bnumber%5D=0&page%5Bsize%5D=20&description=" + encoded)))
+                .andExpect(jsonPath("$.links.next",
+                        is("http://localhost/v1/ledgers/main/transactions?page%5Bnumber%5D=1&page%5Bsize%5D=20&description=" + encoded)))
+                .andReturn().getResponse().getContentAsString();
+        String next = JsonPath.read(body, "$.links.next");
+
+        // URI.create: requested as is, never encoded again by the test.
+        mockMvc.perform(get(URI.create(next)).with(jwtFor(USER)).accept(JSON_API_VALUE))
+                .andExpect(status().isOk());
+
+        verify(transactionService).searchByDescription(any(), any(), eq(description),
+                argThat(pageable -> pageable.getPageNumber() == 1));
     }
 }

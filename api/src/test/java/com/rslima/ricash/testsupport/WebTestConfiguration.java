@@ -1,6 +1,7 @@
 package com.rslima.ricash.testsupport;
 
 import com.rslima.ricash.configuration.CorsProperties;
+import com.rslima.ricash.configuration.JsonApiLinkConfiguration;
 import com.rslima.ricash.configuration.JwtClaimProperties;
 import com.rslima.ricash.configuration.JwtRolesConverter;
 import com.rslima.ricash.ledgers.DateRanges;
@@ -25,12 +26,14 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 /**
  * Security stubs for web-layer tests that don't need a database: a mocked
  * JwtDecoder plus the configuration property records SecurityConfiguration
- * depends on, and the helper beans controllers inject (the @WebMvcTest slice
- * does not pick up plain components). Unlike TestRicashApplication, importing
+ * depends on, the helper beans controllers inject and the JSON:API link
+ * settings (the @WebMvcTest slice does not pick up plain components or
+ * configuration classes). Unlike TestRicashApplication, importing
  * this does NOT start a Postgres container.
  */
 @TestConfiguration(proxyBeanMethods = false)
-@Import({AuthenticatedUser.class, Pages.class, PagedModels.class, DateRanges.class})
+@Import({AuthenticatedUser.class, Pages.class, PagedModels.class, DateRanges.class,
+        JsonApiLinkConfiguration.class})
 public class WebTestConfiguration {
 
     /** Keycloak's realm-roles claim, as in the dev application.yml. */
